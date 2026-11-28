@@ -3396,6 +3396,74 @@ def tests_ventes_et_avoirs():
              and not B._apres("inconnue", _dtm.date(2026, 12, 31), {"inconnue": _dtm.date(2026, 11, 4)}))
 
 
+def tests_renvoi_apres_annulation():
+    """UNE PERSONNE ANNULEE QUI RENVOIE LE FORMULAIRE — 28/11/2026. Sa demande
+    etait marquee reprise et disparaissait sans un mot : c'est ainsi que Franck
+    a cherche celle d'Emilie FREZOULS sur la Masterclass de fevrier."""
+    print("\n  LE RENVOI APRES ANNULATION")
+    _isoler()
+    import importer_demandes as imp
+    import inscription as I
+    import invitations as inv
+    import sessions as _s
+    import suivi, alerte, journal
+
+    fiche = dict(FICHE, code="essai-renvoi27")
+    _s.SESSIONS[fiche["code"]] = dict(fiche)
+    _s.session = lambda c=None: dict(fiche)
+    _s.etat = lambda c=None: {"statut_session": "ouverte"}
+    suivi.session = lambda c=None: dict(fiche)
+    suivi.rafraichir_statuts = lambda *a, **k: None
+    marquees = []
+    I.marquer_importee = lambda ident: marquees.append(ident)
+    inv.FICHIER = os.path.join(tempfile.mkdtemp(prefix="dfm-inv-"), "invitations.json")
+    alertes, traces = [], []
+    alerte.prevenir = lambda cle, objet, paras, **k: alertes.append(
+        {"cle": cle, "objet": objet, "paras": paras}) or "contact@essai.test"
+    journal.ecrire = lambda *a, **k: traces.append(a[0])
+
+    d = dict(_demande("FREZ", "Emilie", "emilie@essai.test", ident=50), code_session=fiche["code"])
+    imp.traiter(fiche["code"], [d])
+    l = next(l for l in suivi.lire_lignes_de(fiche["code"]) if l["nom"] == "FREZ")
+    suivi.ecrire(l["_numero"], "annule_le", "08/11/2020 20:00", fiche["code"])
+
+    # 1. LE RENVOI : une trace, un mail, la ligne intacte.
+    del marquees[:], alertes[:], traces[:]
+    d2 = dict(d, code_promo="REMISE10", horodateur=_maintenant_iso())
+    cree = imp.traiter(fiche["code"], [d2])
+    siennes = [x for x in suivi.lire_lignes_de(fiche["code"]) if x["mail"] == "emilie@essai.test"]
+    verifier("le renvoi ne cree pas de seconde ligne", cree == 0 and len(siennes) == 1, (cree, len(siennes)))
+    verifier("la ligne reste annulee : c'est Franck qui decide", bool(siennes and siennes[0]["annule_le"]))
+    verifier("le renvoi est ecrit au journal", "Nouvelle demande après annulation" in traces, traces)
+    verifier("Franck est prevenu par mail, code promo compris",
+             len(alertes) == 1 and "REMISE10" in " ".join(alertes[0]["paras"]), alertes)
+    verifier("et la demande est marquee, pour ne pas revenir sans fin", marquees == [50], marquees)
+
+    # 2. LA DEMANDE QUI A CREE LA LIGNE, revenue faute de marque, n'est pas un renvoi.
+    del marquees[:], alertes[:]
+    imp.traiter(fiche["code"], [dict(d, horodateur="2020-11-06T11:51:36+00:00")])
+    verifier("une demande plus ancienne que l'annulation ne donne pas d'alerte", alertes == [], alertes)
+    verifier("mais elle est remarquee", marquees == [50], marquees)
+
+    # 3. SANS AUCUNE TRACE POSSIBLE, ON NE MARQUE PAS : la demande reviendra.
+    del marquees[:]
+    alerte.prevenir = lambda *a, **k: ""
+    journal.ecrire = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("journal en panne"))
+    imp.traiter(fiche["code"], [d2])
+    verifier("sans journal ni mail, le renvoi n'est pas marque", marquees == [], marquees)
+
+    # 4. UN INSCRIT ACTIF QUI RENVOIE AVEC UN CODE : signale, rien ne bouge seul.
+    journal.ecrire = lambda *a, **k: traces.append(a[0])
+    objets = []
+    alerte.prevenir = lambda cle, objet, paras, **k: objets.append(objet) or "contact@essai.test"
+    d3 = dict(_demande("ACTIF", "Lara", "lara@essai.test", ident=65), code_session=fiche["code"])
+    imp.traiter(fiche["code"], [d3])
+    imp.traiter(fiche["code"], [dict(d3, code_promo="REMISE10", horodateur=_maintenant_iso())])
+    lara = next(x for x in suivi.lire_lignes_de(fiche["code"]) if x["nom"] == "ACTIF")
+    verifier("un inscrit qui renvoie avec un code est signale", len(objets) == 1, objets)
+    verifier("et son montant ne change pas tout seul", lara["montant_du"] == "975", lara["montant_du"])
+
+
 def main():
     print()
     print("  LES TESTS DE DFM")
@@ -3413,7 +3481,8 @@ def main():
                   tests_lien_produit, tests_questionnaires_sans_action,
                   tests_guet_questionnaires, tests_alerte_a_compteur, tests_echecs_alternes, tests_codes_promo, tests_certificats, tests_objectifs_attestation, tests_mail_du_certificat, tests_certificats_a_imprimer, tests_accuse_selon_situation, tests_fiche_session_deux_presentations, tests_chrome_sans_restes, tests_date_limite_a_l_ecran, tests_rappel_reglement_cycle, tests_bilan_pedagogique, tests_reglements_sans_demandes, tests_mentions_et_presences, tests_sauvegarde_externe, tests_pre_dfm, tests_comptabilite, tests_ajout_apres_coup, tests_envois_retenus_et_rectificatives, tests_ventes_et_avoirs,
                   tests_archive_et_verrous, tests_attestations_par_vagues,
-                  tests_inscrite_a_la_main, tests_miroir_debloque):
+                  tests_inscrite_a_la_main, tests_miroir_debloque,
+                  tests_renvoi_apres_annulation):
         try:
             essai()
         except Exception as e:

@@ -66,6 +66,90 @@ def _horodateur(brut):
         return s[:19]
 
 
+def _quand(texte):
+    """« 08/11/2026 20:00 », avec ou sans secondes, ou un jour seul : datetime, ou None."""
+    s = str(texte or "").strip()
+    for forme, n in (("%d/%m/%Y %H:%M:%S", 19), ("%d/%m/%Y %H:%M", 16), ("%d/%m/%Y", 10)):
+        try:
+            return datetime.strptime(s[:n], forme)
+        except ValueError:
+            continue
+    return None
+
+
+def _renvoi_apres_annulation(existante, d):
+    """Vrai si cette demande est arrivee APRES l'annulation de la ligne.
+
+    La date compte : une demande plus ancienne que l'annulation est celle qui
+    a cree la ligne, revenue parce que sa marque s'est perdue.
+    """
+    borne = _quand(existante.get("annule_le") or existante.get("annulation_demandee_le"))
+    if not borne:
+        return False
+    arrivee = _quand(_horodateur(d.get("horodateur")))
+    return bool(arrivee and arrivee > borne)
+
+
+def _signaler_renvoi(code, S, existante, d, qui, annulee):
+    """Dit a Franck qu'une personne deja connue a renvoye le formulaire.
+
+    Rend vrai si la trace est posee (journal ou mail) : la demande peut alors
+    etre marquee reprise sans se perdre. Sinon elle reviendra au passage suivant.
+    """
+    mail = (d.get("mail") or "").strip().lower()
+    saisi = _promo.normaliser(d.get("code_promo"))
+    titre = S.get("titre_complet") or S.get("nom_formation") or code
+    arrivee = _horodateur(d.get("horodateur"))[:16]
+    demande = (d.get("demande") or "").strip()
+    if annulee:
+        borne = existante.get("annule_le") or existante.get("annulation_demandee_le") or ""
+        etat = ("annulée le " if existante.get("annule_le")
+                else "en demande d'annulation depuis le ") + borne[:10]
+        motif = (existante.get("motif_annulation") or "").strip()
+        type_journal = "Nouvelle demande après annulation"
+        objet = "DFM : %s a renvoyé une demande pour %s" % (qui, titre)
+        paragraphes = [
+            "<b>%s</b> (%s) a renvoyé le formulaire d'inscription pour <b>%s</b> (%s), le %s."
+            % (qui, mail, titre, S.get("date_texte") or "", arrivee),
+            "Sa ligne était %s%s. DFM ne l'a pas réintégrée de lui-même : c'est à vous de décider."
+            % (etat, (" — motif : " + motif) if motif else ""),
+            "Sa demande : « %s »%s." % (demande, (" — code promo saisi : <b>%s</b>" % saisi) if saisi else ""),
+        ]
+        quoi = ("Pour l'accepter, ouvrez la session dans DFM et cliquez sur « Réintégrer » sur sa ligne."
+                + (" Le code promo n'est pas appliqué automatiquement, et la convention déjà "
+                   "envoyée reste à l'ancien prix : le montant et la convention sont à refaire." if saisi else ""))
+    else:
+        type_journal = "Formulaire renvoyé avec un code promo"
+        objet = "DFM : %s a renvoyé le formulaire avec le code %s" % (qui, saisi)
+        paragraphes = [
+            "<b>%s</b> (%s), déjà inscrit(e) sur <b>%s</b>, a renvoyé le formulaire le %s avec le code "
+            "promo <b>%s</b>." % (qui, mail, titre, arrivee, saisi),
+            "Ce code n'est pas appliqué automatiquement : sa ligne garde son montant (%s €)."
+            % (existante.get("montant_du") or S.get("tarif") or "?"),
+        ]
+        quoi = "Si vous lui accordez la remise, le montant et la convention sont à refaire."
+    detail = demande + ((" — code promo " + saisi) if saisi else "")
+    print("   ! %-28s %s" % (qui, type_journal.upper()))
+    trace = False
+    try:
+        journal.ecrire(type_journal, qui, detail, "", code)
+        trace = True
+    except Exception:
+        pass
+    try:
+        import alerte
+        vers = alerte.prevenir(
+            "renvoi-%s-%s" % (code, mail), objet, paragraphes,
+            organisme=_s.organisme_de(code) or "mon-organisme", heures=24 * 30,
+            quoi_faire=quoi,
+            pied="Message automatique de DFM, envoyé quand une personne déjà connue "
+                 "renvoie le formulaire d'inscription.")
+        trace = trace or bool(vers)
+    except Exception:
+        pass
+    return trace
+
+
 def _capacite(code):
     """(occupees, maxi, complete) — la meme regle que l'import Google."""
     try:
@@ -120,6 +204,24 @@ def traiter(code, demandes):
     for d in demandes:
         mail = (d.get("mail") or "").strip().lower()
         qui = ((d.get("prenom") or "") + " " + (d.get("nom") or "")).strip() or mail
+        if mail and mail in connus and _renvoi_apres_annulation(connus[mail], d):
+            # UNE PERSONNE ANNULEE QUI RENVOIE LE FORMULAIRE — 28/11/2026.
+            #
+            # Elle tombait dans le cas « deja dans le suivi » juste en dessous :
+            # marquee reprise, sa ligne laissee annulee, et personne ne le
+            # savait. Franck a cherche ainsi la nouvelle demande d'Emilie
+            # FREZOULS, annulee le 08/11 sur la Masterclass de fevrier.
+            #
+            # ON NE LA REINTEGRE PAS SEULE : une annulation peut avoir ses
+            # raisons, et la reintegration fait repartir des envois. On le dit,
+            # au journal et par mail ; le bouton « Reintegrer » fait le reste.
+            if _signaler_renvoi(code, S, connus[mail], d, qui, annulee=True):
+                ignorees += 1
+                try:
+                    I.marquer_importee(d["id"])
+                except Exception:
+                    pass
+            continue
         if mail and mail in connus:
             # Deja dans le suivi : la marque a du se perdre. On la repose sans
             # rien recreer, plutot que de laisser la demande revenir sans fin.
@@ -140,6 +242,13 @@ def traiter(code, demandes):
                     # Non marquee : le prochain passage reessaiera.
                     print("   ! %-28s reponses non reportees (%s)" % (qui, str(e)[:60]))
                     continue
+            # UN CODE PROMO SAISI AU RENVOI ne s'applique pas tout seul : la
+            # convention de cette personne est peut-etre deja partie a l'ancien
+            # prix. On le signale plutot que de le perdre sans un mot.
+            saisi = _promo.normaliser(d.get("code_promo"))
+            if (saisi and saisi != _promo.normaliser(existante.get("code_promo"))
+                    and not existante.get("invite_le")):
+                _signaler_renvoi(code, S, existante, d, qui, annulee=False)
             print("   . %-28s deja dans le suivi, marquee sans doublon" % qui)
             ignorees += 1
             try:

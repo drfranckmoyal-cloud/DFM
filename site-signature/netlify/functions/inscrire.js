@@ -224,6 +224,21 @@ exports.handler = async (event) => {
     // UN RENVOI CORRIGE REMPLACE, il ne double pas. Quelqu'un qui se rend
     // compte d'une faute de frappe renvoie le formulaire ; deux lignes pour
     // une personne creeraient deux conventions.
+    //
+    // MAIS UN RENVOI APRES L'IMPORT DOIT REVENIR DANS DFM — 28/11/2026. La
+    // ligne remplacee gardait sa marque « importee_le » et son horodateur
+    // d'origine : DFM ne la relisait jamais. Une personne annulee qui se
+    // reinscrivait avec la meme adresse disparaissait ainsi sans un mot. On
+    // efface la marque et on date le renvoi ; c'est DFM qui juge ensuite
+    // (doublon, renvoi apres annulation, code promo) sans rien recreer.
+    const { data: deja, error: e4 } = await supabase
+      .from("Inscriptions").select("id,importee_le")
+      .eq("code_session", code).eq("mail", ligne.mail).limit(1);
+    if (e4) return reponse(500, { ok: false, message: "Base indisponible." });
+    if (deja && deja.length && deja[0].importee_le) {
+      ligne.importee_le = null;
+      ligne.horodateur = new Date().toISOString();
+    }
     const { error } = await supabase
       .from("Inscriptions")
       .upsert(ligne, { onConflict: "code_session,mail" });
