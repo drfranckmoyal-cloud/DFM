@@ -328,6 +328,37 @@ def _villes(sessions, limite=5):
             if v:
                 compte[v] = compte.get(v, 0) + 1
     return sorted(compte.items(), key=lambda x: -x[1])[:limite]
+def non_delivres_de(sessions):
+    """Les inscrits dont un mail est revenu en non-remise, non regle — 28/11/2026.
+
+    Croise le registre de rebonds.py avec les lignes des sessions A VENIR de
+    l'organisme : une adresse corrigee, une inscription annulee ou une
+    formation passee ne s'affichent plus. Chacun garde l'organisme de la
+    session : un retour de la boite de DSF ne parait pas chez Smileclub.
+    """
+    try:
+        import rebonds
+        ouverts = rebonds.en_cours()
+    except Exception:
+        return []
+    if not ouverts:
+        return []
+    qui = []
+    for s in sessions:
+        if s.get("passee"):
+            continue
+        org = _sessions.organisme_de(s.get("code") or "") or ""
+        for l in s.get("lignes") or []:
+            adresse = (l.get("mail") or "").strip().lower()
+            cas = [c for c in ouverts.get(adresse, []) if c["organisme"] == org]
+            if cas and not l.get("annule_le"):
+                q = _qui(l, s)
+                q.update({"adresse": adresse, "cas": cas,
+                          "telephone": (l.get("telephone") or "").strip()})
+                qui.append(q)
+    return qui
+
+
 def global_kpi():
     sessions = toutes_sessions()
     annee = date.today().year
@@ -336,6 +367,7 @@ def global_kpi():
     places = sum(s["places_max"] for s in sessions if not s["passee"])
     occupees = sum(s["places_occupees"] for s in sessions if not s["passee"])
     courbe = inscrits_par_mois(sessions)
+    non_delivres = non_delivres_de(sessions)
     return {
         "sessions": sessions,
         "en_cours": [s for s in sessions if not s["passee"]],
@@ -383,6 +415,10 @@ def global_kpi():
             "qui_annulations": [_qui(l, s) for s in sessions
                                 for l in s["demandes_annulation"]][:6],
             "qui_attente": [_qui(l, s) for s in sessions for l in s["attente"]][:6],
+            # UN MAIL REVENU EN NON-REMISE — 28/11/2026. DFM croyait Dr LY en
+            # train de signer : sa convention n'etait jamais arrivee.
+            "non_delivres": len(non_delivres),
+            "qui_non_delivres": non_delivres[:6],
         },
         # LE JOURNAL NE DOIT PAS EMPORTER L'ECRAN. Il est en bas a droite du
         # tableau de bord ; sa lecture faisait pourtant tomber TOUTES les pages

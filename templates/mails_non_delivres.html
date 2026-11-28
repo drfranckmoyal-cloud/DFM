@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block titre %}Mails non délivrés{% endblock %}
+{% block entete %}Mails non délivrés{% endblock %}
+{% block sous_entete %}Retours « non remis » relevés dans la boîte d'envoi{% endblock %}
+{% block actions %}
+<a class="btn btn-ghost" href="/"><i class="ti ti-arrow-left"></i>Accueil</a>
+{% endblock %}
+{% block corps %}
+<style>
+.nd-chapeau{display:flex;gap:11px;align-items:flex-start;background:var(--bg2);border:1px solid var(--border);
+  border-radius:11px;padding:12px 15px;font-size:12.5px;line-height:1.6;color:var(--muted);margin-bottom:16px}
+.nd-bloc{background:var(--carte);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.nd-cas{padding:14px 16px;border-bottom:1px solid var(--border)}
+.nd-cas:last-child{border-bottom:none}
+.nd-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.nd-nom{font-size:14px;font-weight:600}
+.nd-nom a{color:inherit;text-decoration:none}
+.nd-adr{font-size:12.5px;font-family:ui-monospace,Menlo,monospace;background:#fdeaea;color:#a33333;
+  border:1px solid #f2cccc;border-radius:6px;padding:1px 7px;word-break:break-all}
+.nd-f{font-size:12px;color:var(--muted)}
+.nd-mails{margin:6px 0 10px;padding:0;list-style:none;font-size:12.5px;line-height:1.7}
+.nd-mails li{display:flex;gap:7px;align-items:baseline}
+.nd-diag{font-size:11px;color:var(--muted);margin-top:-2px;margin-bottom:9px;word-break:break-word}
+.nd-actes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.nd-b{border:1px solid var(--border);background:var(--carte);color:var(--text);border-radius:8px;
+  padding:6px 12px;font-size:12.5px;font-family:inherit;cursor:pointer;text-decoration:none;
+  display:inline-flex;align-items:center;gap:6px}
+.nd-b:hover{border-color:var(--border2)}
+html[data-sombre] a.nd-b{color:var(--text)}
+.nd-vide{padding:28px 16px;text-align:center;color:var(--muted);font-size:13px}
+</style>
+
+<div class="nd-chapeau">
+  <i class="ti ti-info-circle" style="font-size:16px;flex:none"></i>
+  <span>DFM relit la boîte d'envoi toutes les demi-heures, sans rien y toucher. Un mail adressé à un inscrit
+  qui revient « non remis » s'affiche ici jusqu'à ce que l'adresse soit corrigée ou que vous le marquiez réglé.
+  Une faute de frappe ne se devine pas : la bonne adresse se demande à la personne, puis les mails
+  qui ne sont pas arrivés sont à renvoyer.</span>
+</div>
+
+<div class="nd-bloc">
+{% for x in liste %}
+  <div class="nd-cas">
+    <div class="nd-h">
+      <span class="nd-nom"><a href="/session/{{ x.code }}">{{ x.nom }}</a></span>
+      <span class="nd-adr">{{ x.adresse }}</span>
+      <span class="nd-f">{{ x.formation }}{% if x.telephone %} · {{ x.telephone }}{% endif %}</span>
+    </div>
+    <ul class="nd-mails">
+      {% for c in x.cas %}
+      <li><i class="ti ti-mail-off" style="color:#d03b3b"></i>
+        <span>« {{ c.objet or 'mail sans objet' }} »{% if c.le %}, envoyé le {{ c.le }}{% endif %} :
+        <b>{{ c.cause }}</b>.</span></li>
+      {% endfor %}
+    </ul>
+    {% if x.cas and x.cas[-1].diagnostic %}<div class="nd-diag">Réponse du serveur : {{ x.cas[-1].diagnostic }}</div>{% endif %}
+    <div class="nd-actes">
+      <a class="nd-b" href="/session/{{ x.code }}"><i class="ti ti-calendar-event"></i>Ouvrir la session</a>
+      <form method="post" action="/mails-non-delivres/regler" style="margin:0">
+        <input type="hidden" name="adresse" value="{{ x.adresse }}">
+        <input type="hidden" name="nom" value="{{ x.nom }}">
+        <input type="hidden" name="code" value="{{ x.code }}">
+        <button class="nd-b" type="submit"><i class="ti ti-check"></i>C'est réglé</button>
+      </form>
+    </div>
+  </div>
+{% else %}
+  <div class="nd-vide"><i class="ti ti-mail-check" style="font-size:22px;display:block;margin-bottom:6px"></i>
+    Aucun mail non délivré en attente.</div>
+{% endfor %}
+</div>
+{% endblock %}

@@ -132,7 +132,34 @@ def _guetter():
         avances += 1
     _guetter_sante()
     avances += _guetter_inscriptions()
+    _guetter_rebonds()
     return avances
+
+
+# LES MAILS REVENUS, toutes les demi-heures — 28/11/2026. Voir rebonds.py.
+REBONDS_SECONDES = 1800
+_dernier_rebonds = None
+
+
+def _guetter_rebonds(maintenant=None):
+    """Lit les avis de non-remise. SUR LE SERVEUR SEULEMENT : le Mac lirait la
+    meme boite et doublerait chaque alerte."""
+    global _dernier_rebonds
+    import rebonds
+    if not rebonds.serveur():
+        return 0
+    maintenant = maintenant or datetime.datetime.now()
+    if _dernier_rebonds and (maintenant - _dernier_rebonds).total_seconds() < REBONDS_SECONDES:
+        return 0
+    _dernier_rebonds = maintenant
+    try:
+        n = rebonds.guetter()
+    except Exception as e:
+        _noter("Lecture des mails revenus en echec : %s" % str(e)[:160])
+        return 0
+    if n:
+        _noter("%d mail(s) non delivre(s) signale(s)." % n)
+    return n
 
 
 def _guetter_sante():

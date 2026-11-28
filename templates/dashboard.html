@@ -122,6 +122,13 @@ html[data-sombre] .db-f-g{color:#8fb0ff}
     <span class="ap-af-t">annulation{{ 's' if g.alertes.annulations > 1 }} à valider</span>
     <span class="ap-af-s">{{ gens(g.alertes.qui_annulations, g.alertes.annulations) }}</span></div></div>
   {% endif %}
+  {# UN MAIL REVENU EN NON-REMISE se voit des l'accueil — 28/11/2026. #}
+  {% if g.alertes.non_delivres %}
+  <div class="ap-af ap-af-rouge"><b>{{ g.alertes.non_delivres }}</b><div>
+    <span class="ap-af-t"><a class="al-lien" href="/mails-non-delivres">mail{{ 's' if g.alertes.non_delivres > 1 }} non délivré{{ 's' if g.alertes.non_delivres > 1 }}</a></span>
+    <span class="ap-af-s">{{ gens(g.alertes.qui_non_delivres, g.alertes.non_delivres) }} — adresse à vérifier auprès de la personne.</span>
+    <a class="btn ap-btn-noir" href="/mails-non-delivres">Voir le détail</a></div></div>
+  {% endif %}
   {% if g.conv_attente %}
   <div class="ap-af ap-af-orange"><b>{{ g.conv_attente }}</b><div>
     <span class="ap-af-t">convention{{ 's' if g.conv_attente > 1 }} non signée{{ 's' if g.conv_attente > 1 }}</span>

@@ -275,6 +275,32 @@ def tableau_de_bord():
                            recents=recents[:8], courbes=courbes,
                            activite=[dict(e, style=journal.style(e["type_action"])) for e in g["journal"][:7]],
                            journal_souci=g.get("journal_souci") or "")
+@app.route("/mails-non-delivres")
+def page_non_delivres():
+    """Les mails revenus en non-remise, personne par personne — 28/11/2026.
+    Voir rebonds.py : la boite d'envoi est relue toutes les demi-heures."""
+    g = donnees.global_kpi()
+    return render_template("mails_non_delivres.html", liste=donnees.non_delivres_de(g["sessions"]))
+@app.route("/mails-non-delivres/regler", methods=["POST"])
+def regler_non_delivre():
+    """« C'est regle » : l'adresse a ete verifiee, ou la personne prevenue
+    autrement. Une nouvelle non-remise la refera paraitre."""
+    import rebonds
+    import profil
+    adresse = (request.form.get("adresse") or "").strip().lower()
+    nom = (request.form.get("nom") or "").strip()
+    code = (request.form.get("code") or "").strip()
+    try:
+        org = profil.actif()
+    except Exception:
+        org = ""
+    n = rebonds.regler(adresse, org, par=journal.AUTEUR or "")
+    if n:
+        try:
+            journal.ecrire("Mail non délivré réglé", nom or adresse, adresse, "", code)
+        except Exception:
+            pass
+    return redirect("/mails-non-delivres")
 def _gabarit(nom, cle):
     """LA NOUVELLE PRESENTATION ET L'ANCIENNE — 08/11/2026. Chaque page
     redessinee garde sa version d'avant (« <nom>_classique.html »), qu'un

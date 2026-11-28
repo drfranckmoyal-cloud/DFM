@@ -37,6 +37,11 @@
       {{ g.alertes.a_valider }} demande{{ 's' if g.alertes.a_valider > 1 }} d'inscription à valider
       — {{ gens(g.alertes.qui_a_valider, g.alertes.a_valider) }}</div>
     {% endif %}
+    {% if g.alertes.non_delivres %}
+    <div><i class="ti ti-mail-off" style="font-size:13px"></i>
+      <a class="al-lien" href="/mails-non-delivres">{{ g.alertes.non_delivres }} mail{{ 's' if g.alertes.non_delivres > 1 }} non délivré{{ 's' if g.alertes.non_delivres > 1 }}</a>
+      — {{ gens(g.alertes.qui_non_delivres, g.alertes.non_delivres) }}</div>
+    {% endif %}
     {% if g.alertes.annulations %}
     <div><i class="ti ti-alert-triangle" style="font-size:13px"></i>
       {{ g.alertes.annulations }} annulation{{ 's' if g.alertes.annulations > 1 }} à valider

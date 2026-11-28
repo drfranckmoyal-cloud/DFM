@@ -3464,6 +3464,109 @@ def tests_renvoi_apres_annulation():
     verifier("et son montant ne change pas tout seul", lara["montant_du"] == "975", lara["montant_du"])
 
 
+_DSN = """From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>
+To: smileclubformations@gmail.com
+Subject: Delivery Status Notification (%(sujet)s)
+Message-ID: <%(id)s@mx.google.com>
+Date: Fri, 27 Nov 2026 23:34:42 -0800
+X-Failed-Recipients: %(adr)s
+MIME-Version: 1.0
+Content-Type: multipart/report; boundary="BB"; report-type=delivery-status
+
+--BB
+Content-Type: text/plain; charset="UTF-8"
+
+Adresse introuvable.
+
+--BB
+Content-Type: message/delivery-status
+
+Reporting-MTA: dns; googlemail.com
+
+Final-Recipient: rfc822; %(adr)s
+Action: %(action)s
+Status: %(statut)s
+Diagnostic-Code: smtp; 550 5.5.0 Requested action not taken: mailbox
+ unavailable (S2017062302).
+
+--BB
+Content-Type: text/rfc822-headers
+
+Subject: =?UTF-8?Q?Convention_=C3=A0_signer_=C2=B7_Essai?=
+Date: Fri, 27 Nov 2026 23:34:38 -0800
+
+--BB--
+"""
+
+
+def tests_mails_non_delivres():
+    """LES MAILS REVENUS EN NON-REMISE — 28/11/2026. La convention de Dr LY
+    n'etait jamais arrivee ; DFM la croyait en train de signer."""
+    print("\n  LES MAILS NON DELIVRES")
+    _isoler()
+    import rebonds, alerte, journal, donnees
+    import sessions as _s
+    import planificateur as plan
+    rebonds.FICHIER = os.path.join(tempfile.mkdtemp(prefix="dfm-rebonds-"), "rebonds.json")
+
+    echec = _DSN % {"sujet": "Failure", "id": "a1", "adr": "drly@hotmail.test",
+                    "action": "failed", "statut": "5.5.0"}
+    e, objet, _d = rebonds.analyser(echec.encode())
+    verifier("un echec definitif est reconnu", [x["adresse"] for x in e] == ["drly@hotmail.test"], e)
+    verifier("avec l'objet du mail revenu", objet == "Convention à signer · Essai", objet)
+    verifier("et sa cause, en francais", rebonds.cause("5.5.0", e[0]["diagnostic"] if e else "")
+             == "cette adresse n'existe pas")
+    retard = _DSN % {"sujet": "Delay", "id": "a2", "adr": "lent@essai.test",
+                     "action": "delayed", "statut": "4.4.1"}
+    verifier("un simple retard n'est pas un echec", rebonds.analyser(retard.encode())[0] == [])
+
+    _s.session = lambda c=None: {"code": c, "nom_formation": "Essai", "titre_complet": "Essai",
+                                 "date_texte": "1 mars 2027"}
+    ligne = {"_numero": 2, "prenom": "Anne Laure", "nom": "LY", "mail": "drly@hotmail.test",
+             "telephone": "06 00 00 00 00", "annule_le": ""}
+    avis = [{"id": "<a1@mx.google.com>", "organisme": "mon-organisme", "le": "28/11/2026 08:34",
+             "envoye_le": "28/11/2026 08:34", "objet": "Convention à signer · Essai", "echecs": e}]
+    alertes, traces = [], []
+    alerte.prevenir = lambda cle, objet, paras, **k: alertes.append(cle) or "contact@essai.test"
+    journal.ecrire = lambda *a, **k: traces.append(a[0])
+    n = rebonds.guetter(organismes=("mon-organisme",), lire=lambda org, deja=(): avis,
+                        inscrits=lambda org: {"drly@hotmail.test": [("essai-test26", ligne)]})
+    verifier("le retour d'un inscrit est signale", n == 1, n)
+    verifier("au journal", traces == ["Mail non délivré"], traces)
+    verifier("et a Franck, par mail", alertes == ["rebond-drly@hotmail.test"], alertes)
+    n = rebonds.guetter(organismes=("mon-organisme",), lire=lambda org, deja=(): avis,
+                        inscrits=lambda org: {"drly@hotmail.test": [("essai-test26", ligne)]})
+    verifier("un retour deja range n'est pas resignale", n == 0 and len(traces) == 1, (n, traces))
+    inconnu = [dict(avis[0], id="<a3@mx.google.com>",
+                    echecs=[{"adresse": "ami@perso.test", "statut": "5.1.1", "diagnostic": ""}])]
+    n = rebonds.guetter(organismes=("mon-organisme",), lire=lambda org, deja=(): inconnu,
+                        inscrits=lambda org: {})
+    verifier("une adresse inconnue de DFM n'est pas signalee", n == 0 and len(traces) == 1, (n, traces))
+
+    _s.organisme_de = lambda code: "mon-organisme"
+    resume = [{"code": "essai-test26", "passee": False, "session": {"nom_formation": "Essai"},
+               "lignes": [dict(ligne)]}]
+    qui = donnees.non_delivres_de(resume)
+    verifier("l'accueil la nomme", [q["nom"] for q in qui] == ["Anne Laure LY"], qui)
+    resume[0]["lignes"][0]["mail"] = "dr.ly@hotmail.test"
+    verifier("une adresse corrigee ne s'affiche plus", donnees.non_delivres_de(resume) == [])
+    resume[0]["lignes"][0]["mail"] = "drly@hotmail.test"
+    verifier("« c'est regle » la retire",
+             rebonds.regler("drly@hotmail.test", "mon-organisme") == 1
+             and donnees.non_delivres_de(resume) == [])
+
+    garde = os.environ.pop("DFM_PROXY", None)
+    try:
+        lu = []
+        rebonds.guetter = lambda *a, **k: lu.append(1) or 0
+        plan._dernier_rebonds = None
+        plan._guetter_rebonds()
+        verifier("hors du serveur, la boite n'est pas lue", lu == [], lu)
+    finally:
+        if garde is not None:
+            os.environ["DFM_PROXY"] = garde
+
+
 def main():
     print()
     print("  LES TESTS DE DFM")
@@ -3482,7 +3585,7 @@ def main():
                   tests_guet_questionnaires, tests_alerte_a_compteur, tests_echecs_alternes, tests_codes_promo, tests_certificats, tests_objectifs_attestation, tests_mail_du_certificat, tests_certificats_a_imprimer, tests_accuse_selon_situation, tests_fiche_session_deux_presentations, tests_chrome_sans_restes, tests_date_limite_a_l_ecran, tests_rappel_reglement_cycle, tests_bilan_pedagogique, tests_reglements_sans_demandes, tests_mentions_et_presences, tests_sauvegarde_externe, tests_pre_dfm, tests_comptabilite, tests_ajout_apres_coup, tests_envois_retenus_et_rectificatives, tests_ventes_et_avoirs,
                   tests_archive_et_verrous, tests_attestations_par_vagues,
                   tests_inscrite_a_la_main, tests_miroir_debloque,
-                  tests_renvoi_apres_annulation):
+                  tests_renvoi_apres_annulation, tests_mails_non_delivres):
         try:
             essai()
         except Exception as e:
