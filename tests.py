@@ -3567,6 +3567,96 @@ def tests_mails_non_delivres():
             os.environ["DFM_PROXY"] = garde
 
 
+def tests_corriger_adresse():
+    """CORRIGER L'ADRESSE D'UN INSCRIT — 28/11/2026. Celle de Dr LY etait
+    fausse, et aucun ecran ne permettait de la corriger."""
+    print("\n  CORRIGER L'ADRESSE")
+    _isoler()
+    import adresses, suivi, retenues, journal, jours, rebonds
+    import sessions as _s
+    import inscription as I
+    import contacts as C
+    import importer_demandes as imp
+    import invitations as inv
+
+    fiche = dict(FICHE, code="essai-adresse27")
+    _s.SESSIONS.clear()
+    _s.SESSIONS[fiche["code"]] = dict(fiche)
+    _s.session = lambda c=None: dict(fiche)
+    _s.etat = lambda c=None: {"statut_session": "ouverte"}
+    _s.organisme_de = lambda c: "mon-organisme"
+    suivi.session = lambda c=None: dict(fiche)
+    suivi.rafraichir_statuts = lambda *a, **k: None
+    I.marquer_importee = lambda ident: None
+    inv.FICHIER = os.path.join(tempfile.mkdtemp(prefix="dfm-inv-"), "invitations.json")
+    jours.terminee = lambda S: False
+    appels = []
+    I._sb = lambda chemin, methode="GET", corps=None, *a, **k: (
+        appels.append((methode, chemin, corps)) or ([{"id": 68}] if "mail=eq.ancienne" in chemin else []))
+    C.rapprocher = lambda mail="", telephone="": None
+    regles = []
+    rebonds.regler = lambda adresse, org, par="": regles.append(adresse) or 1
+    traces = []
+    journal.ecrire = lambda *a, **k: traces.append(a[0])
+    retenues.FICHIER = os.path.join(tempfile.mkdtemp(prefix="dfm-ret-"), "retenues.json")
+
+    code = fiche["code"]
+    imp.traiter(code, [dict(_demande("LY", "Anne", "ancienne@hotmail.test", ident=1), code_session=code),
+                       dict(_demande("AUTRE", "Paul", "paul@essai.test", ident=2), code_session=code)])
+    retenues.retenir(code, "ancienne@hotmail.test", "facture", "attendre")
+
+    ok, msg, _e, _c = adresses.corriger(code, "ancienne@hotmail.test", "pas-une-adresse")
+    verifier("une adresse mal formee est refusee", not ok, msg)
+    ok, msg, _e, _c = adresses.corriger(code, "ancienne@hotmail.test", "paul@essai.test")
+    verifier("l'adresse d'un autre inscrit est refusee", not ok and "autre inscrit" in msg, msg)
+
+    ok, msg, etapes, corrigees = adresses.corriger(code, "Ancienne@Hotmail.test", "Bonne@Gmail.test")
+    ly = next(l for l in suivi.lire_lignes_de(code) if l["nom"] == "LY")
+    verifier("la correction passe", ok and corrigees == [code], (msg, etapes))
+    verifier("l'inscription porte la bonne adresse", ly["mail"] == "bonne@gmail.test", ly["mail"])
+    verifier("la demande en ligne est corrigee aussi",
+             ("PATCH", "Inscriptions?id=eq.68", {"mail": "bonne@gmail.test"}) in appels, appels)
+    verifier("la retenue suit l'adresse", retenues.retenu(code, "bonne@gmail.test", "facture")
+             and not retenues.retenu(code, "ancienne@hotmail.test", "facture"))
+    verifier("les mails revenus de l'ancienne sont regles", regles == ["ancienne@hotmail.test"], regles)
+    verifier("la correction est au journal", "Adresse corrigée" in traces, traces)
+
+    # UN QUESTIONNAIRE REMPLI : on ne casse pas le lien avec ses reponses.
+    paul = next(l for l in suivi.lire_lignes_de(code) if l["nom"] == "AUTRE")
+    suivi.ecrire(paul["_numero"], "eval_init_le", "01/03/2027", code)
+    ok, msg, _e, _c = adresses.corriger(code, "paul@essai.test", "paul2@essai.test")
+    verifier("pas de correction apres un questionnaire rempli", not ok and "questionnaire" in msg, msg)
+
+    # LE RENVOI : la convention a signer, a l'identique, a cette seule personne.
+    suivi.ecrire(ly["_numero"], "mail1_envoye_le", "28/11/2026 08:34", code)
+    verifier("on sait quoi renvoyer : la convention",
+             (adresses.a_renvoyer(next(l for l in suivi.lire_lignes_de(code) if l["nom"] == "LY")) or [""])[0]
+             == "mail1_envoye_le")
+    lances = []
+    def lancer(script, c, *args):
+        lances.append((script, args))
+        if script == "envoyer_mail_signature.py":
+            l = next(x for x in suivi.lire_lignes_de(c) if x["nom"] == "LY")
+            suivi.ecrire(l["_numero"], "mail1_envoye_le", "28/11/2026 11:39", c)
+        return True, ["ok"]
+    parti, texte = adresses.renvoyer(code, "bonne@gmail.test", lancer=lancer)
+    verifier("le renvoi part", parti, texte)
+    verifier("pour elle seule", ("envoyer_mail_signature.py", ("--seulement=bonne@gmail.test",)) in lances, lances)
+    rate = lambda script, c, *args: (False, ["panne"])
+    parti, texte = adresses.renvoyer(code, "bonne@gmail.test", lancer=rate)
+    ly = next(l for l in suivi.lire_lignes_de(code) if l["nom"] == "LY")
+    verifier("un renvoi rate le dit", not parti and "prochain passage" in texte, texte)
+    verifier("et la laisse a envoyer : rien n'est perdu", not ly["mail1_envoye_le"], ly["mail1_envoye_le"])
+
+    racine = os.path.dirname(os.path.abspath(__file__))
+    lire = lambda n: open(os.path.join(racine, n), encoding="utf-8").read()
+    for script in ("envoyer_mail_signature.py", "envoyer_mail_confirmation.py"):
+        verifier("%s sait viser une seule adresse" % script, "--seulement=" in lire(script))
+    for page in ("templates/session.html", "templates/session_classique.html",
+                 "templates/mails_non_delivres.html"):
+        verifier("%s porte le bouton" % page, "dfmCorrigerAdresse(this)" in lire(page))
+
+
 def main():
     print()
     print("  LES TESTS DE DFM")
@@ -3585,7 +3675,8 @@ def main():
                   tests_guet_questionnaires, tests_alerte_a_compteur, tests_echecs_alternes, tests_codes_promo, tests_certificats, tests_objectifs_attestation, tests_mail_du_certificat, tests_certificats_a_imprimer, tests_accuse_selon_situation, tests_fiche_session_deux_presentations, tests_chrome_sans_restes, tests_date_limite_a_l_ecran, tests_rappel_reglement_cycle, tests_bilan_pedagogique, tests_reglements_sans_demandes, tests_mentions_et_presences, tests_sauvegarde_externe, tests_pre_dfm, tests_comptabilite, tests_ajout_apres_coup, tests_envois_retenus_et_rectificatives, tests_ventes_et_avoirs,
                   tests_archive_et_verrous, tests_attestations_par_vagues,
                   tests_inscrite_a_la_main, tests_miroir_debloque,
-                  tests_renvoi_apres_annulation, tests_mails_non_delivres):
+                  tests_renvoi_apres_annulation, tests_mails_non_delivres,
+                  tests_corriger_adresse):
         try:
             essai()
         except Exception as e:

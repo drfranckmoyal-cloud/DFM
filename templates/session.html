@@ -692,7 +692,7 @@ html[data-sombre] .tab-valider:hover{background:#3a2f1f}
                 {% if l.code_promo %}<span class="fs-mq fs-mq-code" title="Code promo saisi à l'inscription : {{ l.remise }} € de remise">{{ l.code_promo }}</span>{% endif %}
                 {% if l.besoin_adaptation %}<span class="fs-mq fs-mq-adapt" title="A declare un besoin d adaptation a l inscription">Adaptation</span>{% endif %}
                 <a class="icon-btn" style="width:22px;height:20px" title="Ouvrir la fiche de cet apprenant" href="/apprenant/{{ l.mail }}" onclick="event.stopPropagation()"><i class="ti ti-user-circle" style="font-size:14px"></i></a></div>
-              <div class="fs-p-s">{{ l.ville }}{% if l.ville %} · {% endif %}{% if 'sans' in l.dejeuner|lower %}repas{% elif 'avec' in l.dejeuner|lower %}<span title="{{ l.restrictions }}">repas, restrictions</span>{% else %}sans repas{% endif %} · <span class="fs-p-m">{{ l.mail }}</span></div>
+              <div class="fs-p-s">{{ l.ville }}{% if l.ville %} · {% endif %}{% if 'sans' in l.dejeuner|lower %}repas{% elif 'avec' in l.dejeuner|lower %}<span title="{{ l.restrictions }}">repas, restrictions</span>{% else %}sans repas{% endif %} · <span class="fs-p-m">{{ l.mail }}</span> <button type="button" class="icon-btn" style="width:20px;height:18px;vertical-align:-4px" title="Corriger l'adresse" data-code="{{ s.session.code }}" data-mail="{{ l.mail }}" data-nom="{{ l.prenom }} {{ l.nom }}" onclick="event.stopPropagation();dfmCorrigerAdresse(this)"><i class="ti ti-pencil" style="font-size:11px"></i></button></div>
             </div>
           </div>
         </td>

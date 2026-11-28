@@ -511,3 +511,54 @@ document.addEventListener("keydown", function(e){ if(e.key === "Escape") dfmFerm
                 boutons: [{libelle: "Fermer", style: "primaire"}]});
   };
 })();
+
+// --- bloc 7 : corriger l'adresse d'un inscrit (28/11/2026) ---
+//
+// L'ADRESSE EST UNE CLE : la corriger ici la corrige aussi dans le formulaire
+// en ligne, la fiche contact, les envois retenus et les questionnaires (voir
+// adresses.py). La case « renvoyer » refait le courrier en attente — convention
+// a signer, ou mail de reglement — pour cette personne seule.
+function dfmEchap(t){
+  return String(t == null ? "" : t).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function dfmCorrigerAdresse(bouton){
+  var code = bouton.getAttribute("data-code"), mail = bouton.getAttribute("data-mail");
+  var nom = bouton.getAttribute("data-nom") || mail;
+  var corps = '<p style="margin:0 0 8px">Adresse enregistrée : <code>' + dfmEchap(mail) + '</code></p>'
+    + '<label style="font-size:12.5px;font-weight:600;display:block;margin-bottom:4px">Bonne adresse</label>'
+    + '<input type="email" class="dfm-saisie" id="dfm_adr" autocomplete="off" spellcheck="false" value="' + dfmEchap(mail) + '">'
+    + '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:12.5px;line-height:1.5">'
+    + '<input type="checkbox" id="dfm_adr_renvoi" checked style="margin-top:3px">'
+    + '<span>Renvoyer ensuite à la bonne adresse le courrier en attente : la convention à signer, '
+    + 'ou le mail de confirmation et de règlement.</span></label>'
+    + '<div class="dfm-bloc dfm-b-neutre" style="margin-top:10px;font-size:12px">L\'adresse est corrigée partout : '
+    + 'inscription, formulaire en ligne, fiche contact, et les autres sessions à venir où la même adresse figure.</div>';
+  dfmFenetre({ton: "info", icone: "ti-mail", titre: "Corriger l'adresse", sous: dfmEchap(nom), corps: corps,
+    boutons: [{libelle: "Annuler", style: "neutre"},
+              {libelle: "Corriger", style: "primaire", icone: "ti-check", garder: true, action: function(b){
+                var nouvelle = (document.getElementById("dfm_adr").value || "").trim();
+                if(!nouvelle || nouvelle.toLowerCase() === (mail || "").toLowerCase()){ return; }
+                b.disabled = true; b.innerHTML = "Correction…";
+                var fd = new FormData();
+                fd.append("ancienne", mail); fd.append("nouvelle", nouvelle);
+                fd.append("renvoyer", document.getElementById("dfm_adr_renvoi").checked ? "1" : "0");
+                fetch("/session/" + encodeURIComponent(code) + "/adresse", {method: "POST", body: fd})
+                .then(function(r){ return r.json(); }).then(function(j){
+                  if(!j.ok){
+                    b.disabled = false; b.innerHTML = '<i class="ti ti-check"></i>Corriger';
+                    dfmInfo("Correction impossible", "<p>" + dfmEchap(j.message || "") + "</p>", "danger");
+                    return;
+                  }
+                  var etapes = (j.etapes || []).map(function(e){ return {ok: e.ok, texte: dfmEchap(e.texte)}; });
+                  dfmEtapes("Adresse corrigée", dfmEchap(nom),
+                            etapes, dfmEchap(mail) + " → <b>" + dfmEchap(nouvelle) + "</b>");
+                  var fermer = document.getElementById("dfm_b0");
+                  if(fermer){ fermer.onclick = function(){ dfmFermer(); location.reload(); }; }
+                }).catch(function(e){
+                  b.disabled = false; b.innerHTML = '<i class="ti ti-check"></i>Corriger';
+                  dfmInfo("Correction impossible", "<p>" + dfmEchap(e.message) + "</p>", "danger");
+                });
+              }}],
+    apres: function(){ var c = document.getElementById("dfm_adr"); if(c){ c.focus(); c.select(); } }});
+}

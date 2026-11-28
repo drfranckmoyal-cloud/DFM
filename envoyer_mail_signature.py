@@ -35,6 +35,12 @@ print(f"-> Session : {S['nom_formation']} ({S['code']})")
 print("-> Lecture du suivi...")
 lignes = suivi.lire_lignes_de(CODE)
 a_contacter = [l for l in lignes if suivi.calculer_statut(l) == "A contacter"]
+# UNE SEULE PERSONNE — 28/11/2026, pour « Corriger l'adresse » (adresses.py) :
+# le courrier est refait a l'identique, mais pour cette adresse et elle seule.
+_SEULE = next((a.split("=", 1)[1].strip().lower() for a in sys.argv[2:]
+               if a.startswith("--seulement=")), "")
+if _SEULE:
+    a_contacter = [l for l in a_contacter if (l.get("mail") or "").strip().lower() == _SEULE]
 if not a_contacter:
     print("-> Personne a contacter. Rien a faire.")
     exit()

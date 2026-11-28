@@ -301,6 +301,39 @@ def regler_non_delivre():
         except Exception:
             pass
     return redirect("/mails-non-delivres")
+@app.route("/session/<code>/adresse", methods=["POST"])
+def corriger_adresse(code):
+    """« Corriger l'adresse » — 28/11/2026. Voir adresses.py : l'adresse est
+    corrigee partout ou elle sert de cle, puis, si on le demande, le courrier
+    en attente (convention a signer, ou mail de reglement) est renvoye a
+    l'identique a cette personne seule."""
+    if code not in SESSIONS:
+        return jsonify({"ok": False, "message": "Session inconnue"})
+    import adresses
+    ancienne = (request.form.get("ancienne") or "").strip().lower()
+    nouvelle = (request.form.get("nouvelle") or "").strip().lower()
+    ok, message, etapes, corrigees = adresses.corriger(code, ancienne, nouvelle, par=journal.AUTEUR or "")
+    if not ok:
+        return jsonify({"ok": False, "message": message, "etapes": etapes})
+    # LES QUESTIONNAIRES DEJA PUBLIES portent la liste des participants, adresses
+    # comprises : on la rafraichit, sans refiger le corrige.
+    for c in corrigees:
+        try:
+            if _sb("Sessions_publiques?session_code=eq." + c + "&select=session_code"):
+                r = _q_publier(c, figer=False, auteur="correction d'adresse")
+                etapes.append({"ok": bool(r.get("ok")),
+                               "texte": "Liste des questionnaires mise à jour" if r.get("ok")
+                               else "Questionnaires : " + (r.get("message") or "")})
+        except Exception:
+            pass
+    if (request.form.get("renvoyer") or "") == "1":
+        souci = _of_garde("mail") or _et_verrou(code, "mail")
+        if souci:
+            etapes.append({"ok": False, "texte": "Rien n'a été renvoyé : " + souci})
+        else:
+            parti, texte = adresses.renvoyer(code, nouvelle)
+            etapes.append({"ok": parti, "texte": texte})
+    return jsonify({"ok": True, "message": message, "etapes": etapes})
 def _gabarit(nom, cle):
     """LA NOUVELLE PRESENTATION ET L'ANCIENNE — 08/11/2026. Chaque page
     redessinee garde sa version d'avant (« <nom>_classique.html »), qu'un

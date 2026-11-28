@@ -88,3 +88,19 @@ def filtrer(code, lignes, quoi):
             continue
         gardees.append(l)
     return gardees
+
+
+def renommer(code, ancienne, nouvelle):
+    """Reporte les retenues d'une adresse corrigee sur la nouvelle — 28/11/2026.
+    Sans cela, la retenue resterait sur l'ancienne adresse et l'envoi partirait
+    seul. Rend True s'il y avait quelque chose a reporter."""
+    import fichiers
+    a, n = _cle(ancienne), _cle(nouvelle)
+    if not a or not n or a == n:
+        return False
+    with fichiers.modifier(FICHIER, {}) as d:
+        fiche = (d.get(code) or {}).pop(a, None)
+        if not fiche:
+            return False
+        d.setdefault(code, {}).setdefault(n, {}).update(fiche)
+        return True

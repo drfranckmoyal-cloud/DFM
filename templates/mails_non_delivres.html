@@ -55,6 +55,9 @@ html[data-sombre] a.nd-b{color:var(--text)}
     </ul>
     {% if x.cas and x.cas[-1].diagnostic %}<div class="nd-diag">Réponse du serveur : {{ x.cas[-1].diagnostic }}</div>{% endif %}
     <div class="nd-actes">
+      <button type="button" class="nd-b" style="background:var(--accent);color:#fff;border-color:transparent"
+        data-code="{{ x.code }}" data-mail="{{ x.adresse }}" data-nom="{{ x.nom }}"
+        onclick="dfmCorrigerAdresse(this)"><i class="ti ti-pencil"></i>Corriger l'adresse</button>
       <a class="nd-b" href="/session/{{ x.code }}"><i class="ti ti-calendar-event"></i>Ouvrir la session</a>
       <form method="post" action="/mails-non-delivres/regler" style="margin:0">
         <input type="hidden" name="adresse" value="{{ x.adresse }}">
