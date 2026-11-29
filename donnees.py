@@ -363,24 +363,60 @@ _MOIS_ABREGE = ["", "janv.", "févr.", "mars", "avr.", "mai", "juin",
                 "juil.", "août", "sept.", "oct.", "nov.", "déc."]
 
 
-def periode_sessions(sessions):
+def periode_sessions(sessions, autres_debuts=()):
     """LA PERIODE DU CHIFFRE D'AFFAIRES — 29/11/2026. Franck : « CA généré : on
     ne sait pas sur quelle période ». Le chiffre additionne toutes les sessions
     tenues dans DFM ; on dit donc lesquelles, du mois de la première au mois de
     la dernière. Seules comptent celles qui portent de l'argent, encaissé ou
     attendu : une session ouverte où personne n'est inscrit n'allonge pas la
-    période d'un chiffre qu'elle ne change pas.
+    période d'un chiffre qu'elle ne change pas. `autres_debuts` ajoute les
+    formations d'avant DFM, qui comptent dans le total.
     Rend par exemple « sessions d'oct. 2026 à juin 2027 »."""
-    avec = [s for s in sessions if (s.get("encaisse") or 0) or (s.get("attendu") or 0)]
-    if not avec:
+    avec = [s["debut"] for s in sessions if (s.get("encaisse") or 0) or (s.get("attendu") or 0)]
+    debuts = sorted(avec + [d for d in autres_debuts if d])
+    if not debuts:
         return ""
-    debuts = sorted(s["debut"] for s in avec)
     mois = lambda d: "%s %d" % (_MOIS_ABREGE[d.month], d.year)
     de = lambda m: ("d'" if m[0] in "aeiouéèêâîôûAEIOU" else "de ") + m
     a, b = mois(debuts[0]), mois(debuts[-1])
     if a == b:
-        return "session" + ("s" if len(avec) > 1 else "") + " " + de(a)
+        return "session" + ("s" if len(debuts) > 1 else "") + " " + de(a)
     return "sessions " + de(a) + " à " + b
+
+
+def _date_versement(texte):
+    """« 18/06/2026 », « 18/06/2026 10:12 » ou « 2026-06-18 » -> date ; None sinon."""
+    texte = (texte or "").strip()
+    for forme, n in (("%d/%m/%Y", 10), ("%Y-%m-%d", 10)):
+        try:
+            return datetime.strptime(texte[:n], forme).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _avant_dfm(organisme):
+    """L'ARGENT RECU POUR LES FORMATIONS D'AVANT DFM — 29/11/2026. Trois sessions
+    de LBS (janvier et juin 2026) et la sous-traitance UP CARE ont été réglées
+    avant que DFM existe ; elles vivent dans pre_dfm.json, rapprochées de la
+    banque. Sans elles, « encaissé en 2026 » serait faux de plusieurs milliers
+    d'euros. Rend ([(date, montant)], [premiers jours des sessions])."""
+    if not organisme:
+        return [], []
+    try:
+        import pre_dfm as _P
+        lignes = []
+        for p in _P.personnes(organisme=organisme):
+            for v in p.get("paiements") or []:
+                lignes.append((_P._d(v.get("date")), float(v.get("montant") or 0)))
+            for v in p.get("remboursements") or []:
+                lignes.append((_P._d(v.get("date")), -float(v.get("montant") or 0)))
+        for c in _P.sous_traitance(organisme, date(2000, 1, 1), date(2100, 1, 1)):
+            lignes.append((c["date"], c["montant"]))
+        debuts = [_P._d((f.get("jours") or [""])[0]) for f in _P.sessions(organisme).values()]
+        return [x for x in lignes if x[0]], [d for d in debuts if d]
+    except Exception:
+        return [], []
 
 
 def global_kpi():
@@ -391,6 +427,24 @@ def global_kpi():
     # Un trop-perçu ne vient pas masquer le reste dû d'une autre session.
     reste_total = sum(max(0, s["reste_du"]) for s in sessions)
     reste_passees = sum(max(0, s["reste_du"]) for s in sessions if s["passee"])
+    # QUI DOIT ENCORE QUELQUE CHOSE : le nombre de personnes derriere ce reste.
+    doivent = sum(1 for s in sessions for l in s["payants"]
+                  if suivi.solde(l, s["session"].get("tarif")) > 0)
+    # L'ENCAISSE DE L'ANNEE, PAR DATE DE VERSEMENT — 29/11/2026, demande de
+    # Franck. Ce qui est arrive entre le 1er janvier et aujourd'hui, quelle que
+    # soit la date de la formation : l'acompte d'une session de 2027 verse en
+    # 2026 est de l'argent de 2026. On y ajoute les formations d'avant DFM.
+    try:
+        import profil as _pr
+        _org = (_pr.actif() or "").strip()
+    except Exception:
+        _org = ""
+    hors_dfm, debuts_hors_dfm = _avant_dfm(_org)
+    annee_en_cours = date.today().year
+    encaisse_annee_dfm = sum(suivi.euros(v.get("montant")) for s in sessions for l in s["actifs"]
+                             for v in suivi.versements(l)
+                             if (_date_versement(v.get("le")) or date.min).year == annee_en_cours)
+    encaisse_annee_hors = sum(m for d, m in hors_dfm if d.year == annee_en_cours)
     annee = date.today().year
     encaisse = sum(s["encaisse"] for s in sessions if s["debut"].year == annee)
     attendu = sum(s["attendu"] for s in sessions if s["debut"].year == annee)
@@ -408,8 +462,16 @@ def global_kpi():
         "reste_du": sum(s["reste_du"] for s in sessions if not s["passee"]),
         "praticiens_formes": sum(len(s["actifs"]) for s in sessions),
         "villes": _villes(sessions),
-        "ca_total": sum(s["encaisse"] for s in sessions),
-        "ca_periode": periode_sessions(sessions),
+        "ca_total": sum(s["encaisse"] for s in sessions) + sum(m for d, m in hors_dfm),
+        "ca_periode": periode_sessions(sessions, debuts_hors_dfm),
+        # LE TOTAL COMPREND LES FORMATIONS D'AVANT DFM : sinon il serait plus
+        # petit que l'encaisse de l'annee, et l'ecran se contredirait.
+        "ca_total_dfm": sum(s["encaisse"] for s in sessions),
+        "ca_total_hors_dfm": sum(m for d, m in hors_dfm),
+        "encaisse_annee": encaisse_annee_dfm + encaisse_annee_hors,
+        "encaisse_annee_hors_dfm": encaisse_annee_hors,
+        "annee_en_cours": annee_en_cours,
+        "ca_doivent": doivent,
         "ca_attendu_total": sum(s["attendu"] for s in sessions),
         "ca_reste": reste_total, "ca_reste_passees": reste_passees,
         "sessions_organisees": len(sessions),

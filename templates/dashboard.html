@@ -93,15 +93,21 @@ html[data-sombre] .db-f-g{color:#8fb0ff}
     </a>
     {% endif %}
   </div>
-  <div class="ap-score">
+  {# Sept cases : un peu plus serrées que sur les autres pages, pour tenir sur une ligne. #}
+  <style>.ap-score.ap-sept{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.ap-score.ap-sept .ap-s{padding:0 14px}.ap-score.ap-sept .ap-s:first-child{padding-left:0}.ap-score.ap-sept .ap-gros{font-size:28px}</style>
+  <div class="ap-score ap-sept">
     <div class="ap-s" style="--pt:#4f7ef8"><div class="ap-s-l">Praticiens formés</div><div class="ap-gros">{{ g.praticiens_formes }}</div>
       <div class="ap-sous">{{ courbes.total[-1] }} inscrit{{ 's' if courbes.total[-1] > 1 }} ce mois</div></div>
-    {# LE CA DIT SA PERIODE, ET CE QUI RESTE A VENIR — 29/11/2026. L'ancien intitulé
-       ne disait ni sur quelle période ni s'il s'agissait d'argent reçu. #}
-    <div class="ap-s" style="--pt:#2fc28b" title="Argent déjà reçu (acomptes compris), toutes sessions DFM confondues{% if g.ca_periode %} : {{ g.ca_periode }}{% endif %}. Les formations d'avant DFM n'y sont pas. {{ g.prix_moyen|euros }} en moyenne par inscrit réglé."><div class="ap-s-l">CA encaissé</div><div class="ap-gros">{{ g.ca_total|euros }}</div>
+    {# L'ARGENT, EN TROIS CASES — 29/11/2026. « CA généré » ne disait ni sur
+       quelle période ni s'il s'agissait d'argent reçu ; Franck a demandé
+       l'encaissé de l'année, et une case « attendu non encaissé » plus parlante.
+       Les formations d'avant DFM comptent dans l'année comme dans le total. #}
+    <div class="ap-s" style="--pt:#2fc28b" title="Argent arrivé entre le 1er janvier {{ g.annee_en_cours }} et aujourd'hui, quelle que soit la date de la formation (un acompte versé en {{ g.annee_en_cours }} pour une session de l'année suivante compte en {{ g.annee_en_cours }}).{% if g.encaisse_annee_hors_dfm %} Dont {{ g.encaisse_annee_hors_dfm|euros }} pour les formations d'avant DFM.{% endif %}"><div class="ap-s-l">Encaissé en {{ g.annee_en_cours }}</div><div class="ap-gros">{{ g.encaisse_annee|euros }}</div>
+      <div class="ap-sous">du 1er janvier à aujourd'hui</div></div>
+    <div class="ap-s" style="--pt:#7be0b5" title="Tout l'argent reçu pour les formations{% if g.ca_periode %}, {{ g.ca_periode }}{% endif %}, acomptes compris.{% if g.ca_total_hors_dfm %} Dont {{ g.ca_total_hors_dfm|euros }} pour les formations d'avant DFM.{% endif %} En moyenne {{ g.prix_moyen|euros }} par inscrit réglé."><div class="ap-s-l">Encaissé au total</div><div class="ap-gros">{{ g.ca_total|euros }}</div>
       <div class="ap-sous">{{ g.ca_periode or 'aucune session encore' }}</div></div>
-    <div class="ap-s" style="--pt:#5fd0e6" title="Ce que les inscrits doivent encore, sur {{ g.ca_attendu_total|euros }} de chiffre d'affaires attendu{% if g.ca_periode %} ({{ g.ca_periode }}){% endif %}. Les invités n'y sont pas."><div class="ap-s-l">Attendu, non encaissé</div><div class="ap-gros">{{ g.ca_reste|euros }}</div>
-      <div class="ap-sous">sur {{ g.ca_attendu_total|euros }} attendus{% if g.ca_reste_passees %} · dont {{ g.ca_reste_passees|euros }} de sessions passées{% endif %}</div></div>
+    <div class="ap-s" style="--pt:#5fd0e6" title="Ce que les inscrits doivent encore payer, acomptes déjà déduits, toutes sessions confondues. Les invités et les demandes pas encore validées n'y sont pas."><div class="ap-s-l">Reste à encaisser</div><div class="ap-gros">{{ g.ca_reste|euros }}</div>
+      <div class="ap-sous">{{ g.ca_doivent }} inscrit{{ 's' if g.ca_doivent > 1 }} n'{{ 'ont' if g.ca_doivent > 1 else 'a' }} pas tout réglé{% if g.ca_reste_passees %} · dont {{ g.ca_reste_passees|euros }} de sessions passées{% endif %}</div></div>
     <div class="ap-s" style="--pt:#a48bff"><div class="ap-s-l">Sessions</div><div class="ap-gros">{{ g.sessions_organisees }}</div>
       <div class="ap-sous">{{ g.sessions_en_cours }} en cours · {{ g.formations_realisees }} réalisée{{ 's' if g.formations_realisees > 1 }}</div></div>
     <div class="ap-s" style="--pt:#ffb547"><div class="ap-s-l">Conventions en attente</div><div class="ap-gros">{{ g.conv_attente }}</div>

@@ -3912,16 +3912,26 @@ def tests_periode_du_ca():
     verifier("une seule session : un seul mois",
              donnees.periode_sessions([s(_d(2026, 10, 28), 1, 1)]) == "session d'oct. 2026")
     verifier("aucune session avec de l'argent : rien", donnees.periode_sessions([s(_d(2026, 10, 28), 0, 0)]) == "")
+    verifier("une formation d'avant DFM allonge la periode du total",
+             donnees.periode_sessions([s(_d(2026, 10, 28), 1, 1)], [_d(2026, 1, 26)]) == "sessions de janv. 2026 à oct. 2026")
+    verifier("les dates de versement se lisent dans les deux formes",
+             donnees._date_versement("18/06/2026 10:12") == _d(2026, 6, 18)
+             and donnees._date_versement("2026-06-18") == _d(2026, 6, 18)
+             and donnees._date_versement("") is None)
+    verifier("sans organisme, rien d'avant DFM", donnees._avant_dfm("") == ([], []))
     racine = os.path.dirname(os.path.abspath(__file__))
     for page in ("dashboard.html", "dashboard_classique.html"):
         src = open(os.path.join(racine, "templates", page), encoding="utf-8").read()
-        verifier("%s : le CA dit sa periode et ce qui reste a encaisser" % page,
-                 "CA encaissé" in src and "g.ca_periode" in src and "Attendu, non encaissé" in src
-                 and "g.ca_reste" in src and "CA généré" not in src)
+        verifier("%s : l'encaisse de l'annee, le total avec sa periode, le reste a encaisser" % page,
+                 "Encaissé en {{ g.annee_en_cours }}" in src and "g.encaisse_annee|euros" in src
+                 and "Encaissé au total" in src and "g.ca_periode" in src
+                 and "Reste à encaisser" in src and "g.ca_doivent" in src
+                 and ">CA généré<" not in src and "Attendu, non encaissé" not in src)
     src = open(os.path.join(racine, "donnees.py"), encoding="utf-8").read()
     verifier("le reste a encaisser compte aussi les sessions passees",
              'reste_total = sum(max(0, s["reste_du"]) for s in sessions)' in src)
-
+    verifier("l'annee se compte a la date du versement, pas a celle de la formation",
+             '_date_versement(v.get("le"))' in src and "d.year == annee_en_cours" in src)
 
 def main():
     print()
