@@ -26,6 +26,12 @@ USAGES = {
     "relance_reglement": {"nom": "Relance de règlement",
                   "quand": "Part à votre main, depuis l'écran de la session, si le règlement tarde",
                   "icone": "ti-repeat", "couleur": "#d4890a"},
+    # LA LISTE D'ATTENTE D'OUVERTURE — 29/11/2026. Des personnes ont demande a
+    # etre prevenues de la prochaine session d'une formation (voir attente.py).
+    # Ce mail leur annonce qu'une session est ouverte, avec son lien.
+    "ouverture": {"nom": "Une session est ouverte",
+                  "quand": "Part à votre main, depuis Listes d'attente, quand une session ouvre ses inscriptions",
+                  "icone": "ti-bell-ringing", "couleur": "#0f9e6a"},
     "attente": {"nom": "Place en file d'attente",
                 "quand": "Part quand une inscription arrive sur une session complète ou clôturée",
                 "icone": "ti-hourglass", "couleur": "#d4890a"},
@@ -350,6 +356,8 @@ DEFAUTS = {
  "attestation": {"titre": "Attestation de formation — texte d'origine", "objet": "Votre attestation · {{titre_formation}}"},
  "certificat": {"titre": "Fin de formation : attestation et certificat — texte d'origine",
                 "objet": "Merci {{prenom}} ! {{documents_fin}} · {{titre_formation}}"},
+ "ouverture": {"titre": "Une session est ouverte — texte d'origine",
+                "objet": "Les inscriptions sont ouvertes · {{titre_formation}}"},
  "accuse-reception": {"titre": "Demande bien reçue — texte d'origine",
                 "objet": "Votre demande d'inscription est bien arrivée · {{formation}}"},
  "invitation": {"titre": "Apprenant invité — texte d'origine",
@@ -701,6 +709,18 @@ BLOCS_DEFAUTS = {
   # fonce : l'indicateur 31 veut qu'elle soit portee a la connaissance du
   # stagiaire, pas qu'elle soit mise en avant.
   {"type": "brut", "contenu": "<p style=\"margin:26px 0 0;padding-top:12px;border-top:1px solid #e5e8f0;font-size:13px;line-height:1.5;color:#5b6172;\">Une remarque ou une insatisfaction sur cette formation&nbsp;? <a href=\"{{lien_reclamation}}\" style=\"color:#5b6172;text-decoration:underline;\">Adresser une r&eacute;clamation</a> &mdash; nous r&eacute;pondons sous {{delai_reclamation}} jours.</p>"},
+ ],
+ # LA LISTE D'ATTENTE D'OUVERTURE — 29/11/2026. Au vouvoiement, comme les
+ # autres textes fournis avec DFM. Il ne part jamais seul : Franck le relit a
+ # l'ecran Listes d'attente, puis clique.
+ "ouverture": [
+  {"type": "texte", "contenu": "Bonjour **{{prenom}}**,"},
+  {"type": "texte", "contenu": "Vous nous aviez demandé d'être prévenu·e de la prochaine session de la formation **« {{titre_formation}} »**. C'est le moment : les inscriptions sont ouvertes."},
+  {"type": "encadre", "ton": "bleu", "contenu": "**{{dates}}**\n{{lieu_court}}"},
+  {"type": "bouton", "libelle": "Je m'inscris", "lien": "{{lien_inscription}}", "couleur": "vert", "sous": ""},
+  {"type": "texte", "contenu": "Les places sont limitées et attribuées dans l'ordre des inscriptions."},
+  {"type": "texte", "contenu": "Si cette date ne vous convient pas, répondez simplement à ce message : nous vous garderons informé·e de la suivante."},
+  {"type": "signature", "contenu": "À bientôt,\n**{{signature}}, {{marque}}**"},
  ],
  # CE MAIL EST LE FILET DE SECURITE DE L'INSCRITE. Sa derniere phrase n'est pas
  # une politesse : c'est elle qui fait de chaque inscrite une deuxieme paire

@@ -3657,6 +3657,225 @@ def tests_corriger_adresse():
         verifier("%s porte le bouton" % page, "dfmCorrigerAdresse(this)" in lire(page))
 
 
+def tests_listes_attente():
+    """LES LISTES D'ATTENTE D'OUVERTURE — 29/11/2026. Quinze demandes pour
+    Esthetique 360 2027-2028 dormaient dans un formulaire Google ; quand toutes
+    les sessions d'une formation etaient pleines, le site n'avait rien a
+    proposer. Voir attente.py."""
+    print("\n  LES LISTES D'ATTENTE D'OUVERTURE")
+    _isoler()
+    import attente, alerte, journal
+    attente.FICHIER = os.path.join(tempfile.mkdtemp(prefix="dfm-attente-"), "attente.json")
+    ORG = "mon-organisme"
+    gardes_attente = (attente.sessions_ouvertes, attente._inscrits_par_formation, alerte.prevenir)
+    try:
+        _tests_listes_attente(attente, alerte, journal, ORG)
+    finally:
+        attente.sessions_ouvertes, attente._inscrits_par_formation, alerte.prevenir = gardes_attente
+
+
+def _tests_listes_attente(attente, alerte, journal, ORG):
+    VRAIE_SO = attente.sessions_ouvertes
+    f, n = attente.ajouter(ORG, "masterclass", "", {"prenom": "Camille", "nom": "durand",
+                           "mail": "Camille@Essai.test", "message": "plutot en semaine"},
+                           recue_le="2026-11-01 10:00")
+    verifier("une demande se range", n and f["mail"] == "camille@essai.test" and f["nom"] == "DURAND", f)
+    f2, n2 = attente.ajouter(ORG, "masterclass", "", {"prenom": "Camille", "mail": "camille@essai.test",
+                             "telephone": "06"}, recue_le="2026-11-20 10:00")
+    verifier("un renvoi ne la double pas", not n2 and attente.compter(ORG) == 1)
+    verifier("et garde son rang (la date de la premiere demande)", f2["recue_le"] == "2026-11-01 10:00", f2)
+    verifier("et son message d'origine", f2["message"] == "plutot en semaine", f2)
+    attente.ajouter(ORG, "esthetique-360", "2027-2028", {"prenom": "Lea", "mail": "lea@essai.test"},
+                    recue_le="2026-11-27 18:51")
+    verifier("une edition fait une liste a part", attente.compter(ORG) == 2)
+    verifier("l'autre organisme ne voit rien (cloisonnement)", attente.compter("dsf") == 0)
+
+    print("    le releve du formulaire en ligne")
+    rangs = [{"id": 7, "organisme": ORG, "formation": "usures", "edition": "", "prenom": "Noe",
+              "nom": "petit", "mail": "noe@essai.test", "horodateur": "2026-11-29T09:00:00+00:00"},
+             {"id": 8, "organisme": ORG, "formation": "masterclass", "edition": "",
+              "prenom": "Camille", "mail": "camille@essai.test", "horodateur": "2026-11-29T09:05:00+00:00"}]
+    marques, alertes, traces = [], [], []
+    alerte.prevenir = lambda cle, objet, paras, **k: alertes.append(k.get("signature")) or "x@essai.test"
+    journal.ecrire = lambda *a, **k: traces.append(a[0])
+    n = attente.guetter(lire=lambda: rangs, marquer=marques.append)
+    verifier("les deux demandes sont lues", n == 2, n)
+    verifier("et marquees importees", marques == [7, 8], marques)
+    verifier("une seule alerte : le renvoi de Camille n'en fait pas",
+             alertes == ["attente-usures||noe@essai.test"], alertes)
+    verifier("les deux sont au journal", traces.count("Demande de liste d'attente") == 2, traces)
+    verifier("l'heure est remise a Paris", any(x["recue_le"] == "2026-11-29 10:00"
+             for x in attente._tout()[ORG].values()), attente._tout()[ORG])
+
+    print("    une session ouvre")
+    ouv = {"masterclass": [{"code": "masterclass-essai27", "date_texte": "1 et 2 mars 2027",
+                            "date_debut": "2027-03-01", "restantes": 4}]}
+    attente.sessions_ouvertes = lambda org, lire=None: ouv
+    attente._inscrits_par_formation = lambda org: {}
+    listes = attente.lister(ORG)
+    g = next(x for x in listes if x["formation"] == "masterclass")
+    verifier("la liste voit la session ouverte", g["session"]["code"] == "masterclass-essai27")
+    verifier("et ce qu'il reste a prevenir", g["a_prevenir"] == 1, g["a_prevenir"])
+    verifier("les listes a prevenir passent en tete", listes[0]["formation"] == "masterclass")
+    verifier("une liste sans session ne propose rien",
+             all(x["a_prevenir"] == 0 for x in listes if x["formation"] != "masterclass"))
+    total, annonces = attente.resume(ORG)
+    verifier("le tableau de bord le sait", [a["formation"] for a in annonces] == ["masterclass"], annonces)
+
+    partis = []
+    env, ech = attente.prevenir(ORG, "masterclass", "", "masterclass-essai27",
+                                envoyer=lambda x, code: partis.append(x["mail"]))
+    verifier("le mail part a la personne en attente", partis == ["camille@essai.test"], partis)
+    fiche = attente._tout()[ORG][attente.cle_de("masterclass", "", "camille@essai.test")]
+    verifier("et c'est note sur sa fiche", fiche["prevenu_session"] == "masterclass-essai27", fiche)
+    partis.clear()
+    attente.prevenir(ORG, "masterclass", "", "masterclass-essai27", envoyer=lambda x, c: partis.append(x))
+    verifier("un second clic ne previent pas deux fois", partis == [])
+    ouv["masterclass"].append({"code": "masterclass-essai28", "date_texte": "1 et 2 mars 2028",
+                               "date_debut": "2028-03-01", "restantes": 4})
+    g = next(x for x in attente.lister(ORG) if x["formation"] == "masterclass")
+    verifier("prevenue mais pas inscrite : elle le sera de la session suivante",
+             len(attente.a_prevenir_pour(g["personnes"], "masterclass-essai28")) == 1)
+
+    def casse(x, c):
+        raise RuntimeError("serveur muet")
+    attente.ajouter(ORG, "masterclass", "", {"prenom": "Sam", "mail": "sam@essai.test"})
+    env, ech = attente.prevenir(ORG, "masterclass", "", "masterclass-essai28", envoyer=casse)
+    verifier("un envoi rate n'est pas marque", not env and len(ech) == 2, (env, ech))
+    sam = attente._tout()[ORG][attente.cle_de("masterclass", "", "sam@essai.test")]
+    verifier("la personne reste a prevenir", not sam.get("prevenu_le"), sam)
+    env, ech = attente.prevenir(ORG, "masterclass", "", "masterclass-essai28",
+                                envoyer=lambda x, c: None, cles={sam["cle"]})
+    verifier("on peut ne prevenir que les personnes cochees",
+             [x["mail"] for x in env] == ["sam@essai.test"], env)
+
+    print("    la bonne session pour la bonne liste")
+    verifier("2027-2028 n'attend pas la session de janvier 2027",
+             not attente.session_de_l_edition("2027-2028", "2027-01-06"))
+    verifier("mais bien celle de janvier 2028", attente.session_de_l_edition("2027-2028", "2028-01-12"))
+    verifier("une liste sans edition prend toute session", attente.session_de_l_edition("", "2027-01-06"))
+    rangs_pub = [{"code_session": c, "date_texte": "x", "date_debut": "2099-01-01",
+                  "places_max": 12, "occupees": 0} for c in list(__import__("sessions").SESSIONS)[:1]]
+    if rangs_pub:
+        code0 = rangs_pub[0]["code_session"]
+        pleine = VRAIE_SO("mon-organisme", lire=lambda: rangs_pub, occupees=lambda c: 26)
+        verifier("une session pleine dans DFM n'est pas proposee, meme si le compteur publie dit 0",
+                 not any(s["code"] == code0 for v in pleine.values() for s in v), pleine)
+        libre = VRAIE_SO("mon-organisme", lire=lambda: rangs_pub, occupees=lambda c: 3)
+        verifier("une session qui a de la place l'est", any(s["code"] == code0 and s["restantes"] == 9
+                 for v in libre.values() for s in v), libre)
+    print("    inscrite, retiree, remise")
+    attente._inscrits_par_formation = lambda org: {"usures": {"noe@essai.test": "usures-essai27"}}
+    g = next(x for x in attente.lister(ORG) if x["formation"] == "usures")
+    verifier("inscrite a une session : elle n'est plus a prevenir",
+             g["personnes"][0]["statut"] == "inscrite"
+             and not attente.a_prevenir_pour(g["personnes"], "usures-essai27"))
+    gardes_debut = attente._debut
+    try:
+        attente._debut = lambda code: "2027-01-06"
+        attente._inscrits_par_formation = lambda org: {"esthetique-360": {"lea@essai.test": "e360-2027"}}
+        g = next(x for x in attente.lister(ORG) if x["formation"] == "esthetique-360")
+        lea = next(x for x in g["personnes"] if x["mail"] == "lea@essai.test")
+        verifier("inscrite a l'edition en cours : toujours en attente de la suivante",
+                 lea["statut"] == "attente", lea["statut"])
+        attente._debut = lambda code: "2028-01-12"
+        g = next(x for x in attente.lister(ORG) if x["formation"] == "esthetique-360")
+        lea = next(x for x in g["personnes"] if x["mail"] == "lea@essai.test")
+        verifier("inscrite a la bonne edition : plus a prevenir", lea["statut"] == "inscrite", lea["statut"])
+    finally:
+        attente._debut = gardes_debut
+        attente._inscrits_par_formation = lambda org: {"usures": {"noe@essai.test": "usures-essai27"}}
+    cle = attente.cle_de("esthetique-360", "2027-2028", "lea@essai.test")
+    avant = attente.compter(ORG)
+    verifier("on retire quelqu'un", attente.retirer(ORG, cle, par="essai"))
+    g = next(x for x in attente.lister(ORG) if x["formation"] == "esthetique-360")
+    verifier("sa fiche reste, marquee retiree", g["personnes"][0]["statut"] == "retiree")
+    verifier("et n'est plus comptee", attente.compter(ORG) == avant - 1, attente.compter(ORG))
+    attente.ajouter(ORG, "esthetique-360", "2027-2028", {"mail": "lea@essai.test"})
+    verifier("une nouvelle demande la remet sur la liste", not attente._tout()[ORG][cle]["retire_le"])
+
+    print("    reprendre une liste tenue ailleurs")
+    lignes = [{"prenom": "Dan", "nom": "AZRIA", "mail": "dan@essai.test", "recue_le": "2026-11-04 14:56"},
+              {"prenom": "Lea", "nom": "BOURENS", "mail": "bourens@essai.test",
+               "recue_le": "2026-11-27 18:51", "message": "recontact"},
+              {"prenom": "Lea", "nom": "BOURENS", "mail": "bourens@essai.test",
+               "recue_le": "2026-11-27 18:54", "message": "liste d'attente"}]
+    nv, deja = attente.importer(ORG, "esthetique-360", "2027-2028", lignes, "formulaire Google")
+    verifier("deux nouvelles, un doublon", (nv, deja) == (2, 1), (nv, deja))
+    nv, deja = attente.importer(ORG, "esthetique-360", "2027-2028", lignes, "formulaire Google")
+    verifier("reprendre deux fois ne double rien", (nv, deja) == (0, 3), (nv, deja))
+
+    print("    le site et le formulaire en ligne")
+    import inscription as I
+    import sessions as _s
+    gardes = (_s.SESSIONS, _s.FORMATIONS, _s.organisme_de)
+    try:
+        _s.SESSIONS = {"usures-a": {"formation": "usures"}, "usures-b": {"formation": "usures"},
+                       "e360-a": {"formation": "esthetique-360"}}
+        _s.FORMATIONS = {"usures": {"titre_complet": "Usures"}, "esthetique-360": {"nom_formation": "E360"},
+                         "photo": {"titre_complet": "Photo"}}
+        _s.organisme_de = lambda c: {"usures-a": "dsf", "usures-b": "mon-organisme",
+                                     "e360-a": "mon-organisme"}[c]
+        codes = lambda org: sorted(x["code"] for x in I.formations_publiques(org))
+        verifier("Smileclub annonce ses formations et celles sans session",
+                 codes("mon-organisme") == ["esthetique-360", "photo", "usures"], codes("mon-organisme"))
+        verifier("DSF n'annonce pas Esthetique 360 (cloisonnement)",
+                 codes("dsf") == ["photo", "usures"], codes("dsf"))
+    finally:
+        _s.SESSIONS, _s.FORMATIONS, _s.organisme_de = gardes
+    ici = os.path.dirname(os.path.abspath(__file__))
+    js = open(os.path.join(ici, "site-signature", "netlify", "functions", "inscrire.js"), encoding="utf-8").read()
+    bloc = js[js.index('data.action === "attente"'):]
+    verifier("la fonction en ligne refuse une formation inconnue de l'organisme",
+             "Organismes_publics" in bloc and "connues.some" in bloc)
+    verifier("et un renvoi remplace au lieu de doubler", 'onConflict: "organisme,formation,edition,mail"' in bloc)
+    page = open(os.path.join(ici, "site-signature", "attente.html"), encoding="utf-8").read()
+    verifier("la page publique a ses departements, Corse comprise", '["2A","Corse-du-Sud"]' in page
+             and '["976","Mayotte"]' in page)
+    import mails as _m
+    verifier("le mail d'ouverture est un modele, modifiable",
+             "ouverture" in _m.USAGES and bool(_m.defaut("ouverture")))
+    verifier("il porte le lien d'inscription", any("lien_inscription" in (b.get("lien") or "")
+             for b in _m.defaut("ouverture")["blocs"]))
+    base = open(os.path.join(ici, "templates", "base.html"), encoding="utf-8").read()
+    verifier("le menu mene aux listes d'attente", 'href="/listes-attente"' in base)
+
+    print("    les ecrans")
+    import app as A
+    import acces
+    envois = []
+    gardes_ecran = (acces.protege, attente._envoyer_un)
+    try:
+        acces.protege = lambda *a, **k: False
+        attente._envoyer_un = lambda x, c: envois.append(x["mail"])
+        code = next((c for c in A.SESSIONS if (A.SESSIONS[c].get("formation") == "masterclass")), "")
+        ouv.clear()
+        ouv["masterclass"] = [{"code": code, "date_texte": "1 et 2 mars 2027",
+                               "date_debut": "2027-03-01", "restantes": 4}]
+        attente._inscrits_par_formation = lambda org: {}
+        client = A.app.test_client()
+        r = client.get("/listes-attente")
+        page = r.get_data(as_text=True)
+        verifier("la page des listes s'ouvre", r.status_code == 200, r.status_code)
+        verifier("elle montre les personnes", "camille@essai.test" in page and "AZRIA" in page)
+        verifier("et propose de prevenir quand une session est ouverte", "Relire le mail et prévenir" in page)
+        if code:
+            r = client.get("/listes-attente/apercu?formation=masterclass&edition=&session=" + code)
+            page = r.get_data(as_text=True)
+            verifier("l'apercu du mail s'ouvre", r.status_code == 200, r.status_code)
+            verifier("il montre le mail et ses destinataires", "Les inscriptions sont ouvertes" in page
+                     and "sam@essai.test" in page)
+            verifier("et rien n'est parti en l'ouvrant", envois == [], envois)
+        r = client.post("/listes-attente/personne", data={"quoi": "ajouter", "formation": "usures",
+                        "mail": "tel@essai.test", "prenom": "Tel"})
+        verifier("on ajoute quelqu'un a la main", "fait=ajoutee" in (r.headers.get("Location") or ""))
+        r = client.post("/listes-attente/personne", data={"quoi": "ajouter", "formation": "inconnue",
+                        "mail": "x@essai.test"})
+        verifier("pas dans une formation inconnue", "fait=refus" in (r.headers.get("Location") or ""))
+    finally:
+        acces.protege, attente._envoyer_un = gardes_ecran
+
+
 def main():
     print()
     print("  LES TESTS DE DFM")
@@ -3676,7 +3895,7 @@ def main():
                   tests_archive_et_verrous, tests_attestations_par_vagues,
                   tests_inscrite_a_la_main, tests_miroir_debloque,
                   tests_renvoi_apres_annulation, tests_mails_non_delivres,
-                  tests_corriger_adresse):
+                  tests_corriger_adresse, tests_listes_attente):
         try:
             essai()
         except Exception as e:

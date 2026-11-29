@@ -142,6 +142,9 @@ exports.handler = async (event) => {
         marque: o.marque || of, accroche: o.accroche || "",
         mail_contact: o.mail_contact || "", telephone_contact: o.telephone_contact || "",
         logo: o.logo || "",
+        // Les formations de l'organisme, pour la page « etre prevenu »
+        // (attente.html) : elle nomme la formation sans la deviner du lien.
+        formations: Array.isArray(o.formations) ? o.formations : [],
       },
       sessions: (sess || []).map((s) => {
         const maxi = Number(s.places_max || 0);
@@ -246,6 +249,58 @@ exports.handler = async (event) => {
       return reponse(500, { ok: false, message: "Enregistrement impossible : " + error.message });
     }
     return reponse(200, { ok: true, message: "Demande enregistree" });
+  }
+
+  // ------------------------------------------------------------------
+  // 4. ETRE PREVENU DE LA PROCHAINE SESSION — 29/11/2026, demande de Franck.
+  //    Quand aucune session d'une formation n'est ouverte (toutes complètes,
+  //    ou pas encore de date), le site propose « Je souhaite être recontacté·e
+  //    à la prochaine ouverture de session ». La demande n'est rattachée à
+  //    aucune session — il n'y en a pas — mais à la FORMATION, et parfois à une
+  //    édition (Esthétique 360 2027-2028). DFM la relève et la range dans ses
+  //    listes d'attente ; à l'ouverture d'une session, il propose de prévenir.
+  // ------------------------------------------------------------------
+  if (data.action === "attente") {
+    const d = data.donnees || {};
+    const formation = propre(d.formation, 60).toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-]{1,59}$/.test(formation)) {
+      return reponse(200, { ok: false, message: "Formation non précisée." });
+    }
+    // LA FORMATION DOIT EXISTER CHEZ CET ORGANISME : la liste vient de DFM, pas
+    // du lien. Sans ce controle, n'importe qui remplirait la base de formations
+    // imaginaires.
+    const { data: orgs, error: e5 } = await supabase
+      .from("Organismes_publics").select("formations").eq("organisme", of).limit(1);
+    if (e5) return reponse(500, { ok: false, message: "Base indisponible." });
+    const connues = (orgs && orgs[0] && Array.isArray(orgs[0].formations)) ? orgs[0].formations : [];
+    if (!connues.some((f) => f && f.code === formation)) {
+      return reponse(200, { ok: false, message: "Cette formation n'est pas proposée ici." });
+    }
+    const ligne = {
+      organisme: of, formation,
+      edition: propre(d.edition, 40),
+      prenom: propre(d.prenom, 120), nom: propre(d.nom, 120).toUpperCase(),
+      mail: propre(d.mail, 200).toLowerCase(), telephone: propre(d.telephone, 40),
+      fonction: propre(d.fonction, 80), lieu: propre(d.lieu, 120),
+      message: String(d.message == null ? "" : d.message).trim().slice(0, 1500),
+      origine: "formulaire",
+    };
+    for (const c of ["prenom", "nom", "mail", "telephone", "fonction", "lieu"]) {
+      if (!ligne[c]) return reponse(200, { ok: false, message: "Formulaire incomplet." });
+    }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ligne.mail)) {
+      return reponse(200, { ok: false, message: "Cette adresse mail ne semble pas valide." });
+    }
+    // UN RENVOI REMPLACE, il ne double pas — et il revient dans DFM, comme
+    // pour les inscriptions : on efface la marque d'import et on date le renvoi.
+    ligne.importee_le = null;
+    ligne.horodateur = new Date().toISOString();
+    const { error } = await supabase.from("Attente_formations")
+      .upsert(ligne, { onConflict: "organisme,formation,edition,mail" });
+    if (error) {
+      return reponse(500, { ok: false, message: "Enregistrement impossible : " + error.message });
+    }
+    return reponse(200, { ok: true, message: "Demande enregistrée" });
   }
 
   return reponse(200, { ok: false, message: "Action inconnue" });

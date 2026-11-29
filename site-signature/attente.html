@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Être prévenu de la prochaine session</title>
+<style>
+  /* --------------------------------------------------------------------
+     ETRE PREVENU DE LA PROCHAINE SESSION — 29/11/2026, demande de Franck.
+     Le site y envoie quand aucune session d'une formation n'est ouverte :
+     toutes complètes, ou pas encore de date. La personne laisse ses
+     coordonnées ; DFM les range dans la liste d'attente de la formation et,
+     à l'ouverture d'une session, propose de la prévenir.
+     Même allure que inscription.html : c'est la même maison.
+     ATTENTION : fichier STATIQUE servi par Netlify, pas un gabarit de DFM.
+     -------------------------------------------------------------------- */
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --encre:#151a29; --encre2:#5b6479; --gris:#8a90a2;
+    --bleu:#2f56b5; --bleu-vif:#4f7ef8; --bleu-pale:#f4f7fe; --bleu-trait:#dbe4f8;
+    --trait:#e2e7f1; --vert:#0f9e6a; --rouge:#c0392f; --ambre:#8a5a06;
+  }
+  body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,sans-serif;
+    background:#eceff6;color:var(--encre);line-height:1.55;
+    display:flex;justify-content:center;padding:24px 16px 56px;-webkit-font-smoothing:antialiased}
+  .card{background:#fff;border-radius:18px;box-shadow:0 2px 6px rgba(30,34,53,.05),0 18px 48px -22px rgba(30,34,53,.3);
+    max-width:560px;width:100%;overflow:hidden;min-width:0}
+  .entete{padding:30px 30px 26px;text-align:center;border-bottom:1px solid var(--trait);
+    background:linear-gradient(180deg,var(--bleu-pale) 0%,#fff 100%)}
+  .logo{max-height:62px;max-width:210px;margin:0 auto 14px;display:block}
+  .marque{font-size:19px;font-weight:600;letter-spacing:-.01em}
+  .accroche{font-size:11.5px;color:var(--gris);text-transform:uppercase;letter-spacing:1.1px;margin-top:5px}
+  .corps{padding:26px 30px 30px}
+  h1{font-size:21px;font-weight:600;letter-spacing:-.015em;margin-bottom:7px}
+  .sub{font-size:13.5px;color:var(--encre2);margin-bottom:18px}
+  .formation{position:relative;border:2px solid var(--c,var(--bleu-vif));border-radius:14px;
+    padding:15px 20px 15px 24px;background:var(--fond,#f6f9ff);overflow:hidden;margin-bottom:6px}
+  .formation::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--c,var(--bleu-vif))}
+  .formation-titre{font-size:16px;font-weight:650;letter-spacing:-.01em;line-height:1.3;overflow-wrap:anywhere}
+  .formation-edition{font-size:13.5px;color:var(--encre2);margin-top:3px}
+  label{display:block;font-size:12px;font-weight:650;color:#454c5e;margin:19px 0 7px;letter-spacing:.01em}
+  label .oblig{color:var(--rouge);font-weight:400}
+  input[type=text],input[type=email],input[type=tel],select,textarea{
+    width:100%;padding:12px 13px;border:1px solid #d3dae9;border-radius:10px;
+    font-size:14.5px;font-family:inherit;color:var(--encre);background:#fff;
+    transition:border-color .15s,box-shadow .15s}
+  textarea{resize:vertical;min-height:90px;line-height:1.5}
+  input::placeholder,textarea::placeholder{color:#b3b9c8}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--bleu-vif);box-shadow:0 0 0 3px rgba(79,126,248,.15)}
+  select{appearance:none;background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath fill='%235b6479' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 14px center;padding-right:36px}
+  .aide{font-size:12px;color:var(--gris);margin-top:6px}
+  .choix{display:flex;flex-direction:column;gap:7px;margin-top:8px}
+  .choix label{display:flex;align-items:flex-start;gap:10px;margin:0;padding:12px 14px;
+    border:1px solid #d3dae9;border-radius:10px;font-size:14px;font-weight:400;
+    color:var(--encre);cursor:pointer;transition:border-color .12s,background .12s}
+  .choix label:hover{border-color:#a9bdea;background:#fafbff}
+  .choix input{margin-top:2.5px;accent-color:var(--bleu-vif);flex:none;width:16px;height:16px}
+  .choix label.pris{border-color:var(--bleu-vif);background:var(--bleu-pale);box-shadow:0 0 0 1px var(--bleu-vif) inset}
+  button{width:100%;padding:15px;border:none;border-radius:11px;font-size:15.5px;
+    font-weight:600;cursor:pointer;background:var(--vert);color:#fff;margin-top:26px;
+    font-family:inherit;transition:opacity .15s}
+  button:hover{opacity:.92}
+  button:disabled{opacity:.55;cursor:default}
+  .msg{border-radius:10px;padding:13px 15px;font-size:13.5px;margin-top:14px}
+  .msg a{color:inherit;font-weight:650}
+  .msg-err{background:#fbecea;color:#a63a35;border:1px solid #f3cdc9}
+  .msg-info{background:#fdf6ec;color:var(--ambre);border:1px solid #f5dda6}
+  #confirmation{display:none;text-align:center;padding:14px 6px}
+  #confirmation .check{width:70px;height:70px;border-radius:50%;background:#e7f7f0;
+    color:var(--vert);font-size:35px;line-height:70px;margin:0 auto 20px}
+  #confirmation h2{font-size:20px;margin-bottom:13px;font-weight:600}
+  #confirmation p{font-size:14px;color:var(--encre2);margin-bottom:10px}
+  .rgpd{font-size:11.5px;color:var(--gris);margin-top:18px;line-height:1.55}
+  .pied{text-align:center;font-size:12px;color:var(--gris);margin-top:22px;
+    padding-top:18px;border-top:1px solid var(--trait);line-height:1.7}
+  @media (max-width:520px){ .entete{padding:24px 18px 22px} .corps{padding:22px 18px 26px} }
+</style>
+</head>
+<body>
+  <div class="card">
+
+    <div id="formulaire">
+      <div class="entete">
+        <img id="logo" class="logo" alt="" style="display:none">
+        <div class="marque" id="of_marque">&nbsp;</div>
+        <div class="accroche" id="of_accroche"></div>
+      </div>
+
+      <div class="corps">
+        <h1>Être prévenu(e) de la prochaine session</h1>
+        <p class="sub" id="intro">Chargement…</p>
+        <div id="erreur_haut"></div>
+
+        <div id="zone" style="display:none">
+          <div class="formation" id="formation">
+            <div class="formation-titre" id="formation_titre"></div>
+            <div class="formation-edition" id="formation_edition"></div>
+          </div>
+          <div id="ouverte"></div>
+
+          <label for="nom">Nom <span class="oblig">*</span></label>
+          <input type="text" id="nom" autocomplete="family-name" placeholder="En majuscules">
+
+          <label for="prenom">Prénom <span class="oblig">*</span></label>
+          <input type="text" id="prenom" autocomplete="given-name">
+
+          <label for="mail">Adresse mail <span class="oblig">*</span></label>
+          <input type="email" id="mail" autocomplete="email" inputmode="email">
+          <p class="aide">C'est à cette adresse que nous vous écrirons dès l'ouverture des inscriptions.</p>
+
+          <label for="telephone">Téléphone <span class="oblig">*</span></label>
+          <input type="tel" id="telephone" autocomplete="tel" inputmode="tel">
+
+          <label for="pays">Lieu d'exercice <span class="oblig">*</span></label>
+          <select id="pays">
+            <option value="">Choisissez…</option>
+            <option value="France">France</option>
+            <option value="Belgique">Belgique</option>
+            <option value="Luxembourg">Luxembourg</option>
+            <option value="Suisse">Suisse</option>
+            <option value="Autre">Autre (à préciser)</option>
+          </select>
+          <div id="bloc_departement" style="display:none">
+            <label for="departement">Département <span class="oblig">*</span></label>
+            <select id="departement"><option value="">Choisissez votre département…</option></select>
+          </div>
+          <div id="bloc_autre" style="display:none">
+            <label for="lieu_autre">Précisez votre lieu d'exercice <span class="oblig">*</span></label>
+            <input type="text" id="lieu_autre" maxlength="100" placeholder="Pays, ville">
+          </div>
+
+          <label>Vous êtes <span class="oblig">*</span></label>
+          <div class="choix" id="fonction"></div>
+
+          <label for="message">Un mot pour nous ?</label>
+          <textarea id="message" maxlength="1500" placeholder="Facultatif : vos disponibilités, une question…"></textarea>
+
+          <button id="valider" type="button">Je souhaite être prévenu(e)</button>
+          <div id="erreur"></div>
+
+          <p class="rgpd" id="rgpd"></p>
+          <p class="pied" id="pied"></p>
+        </div>
+      </div>
+    </div>
+
+    <div id="confirmation">
+      <div class="entete">
+        <img id="logo2" class="logo" alt="" style="display:none">
+        <div class="marque" id="of_marque2">&nbsp;</div>
+      </div>
+      <div class="corps">
+        <div class="check">&#10003;</div>
+        <h2>C'est noté</h2>
+        <p id="conf_texte"></p>
+        <p>Vous ne vous engagez à rien : vous serez simplement parmi les premiers informés.</p>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+(function(){
+  "use strict";
+  var P = new URLSearchParams(location.search);
+  var OF = (P.get("of") || "").trim();
+  var FORMATION = (P.get("f") || "").trim().toLowerCase();
+  // L'EDITION est facultative : « 2027-2028 » pour Esthétique 360, dont la
+  // demande vise une année précise et non « la prochaine date ».
+  var EDITION = (P.get("edition") || "").trim().slice(0, 40);
+  var INFO = {}, FICHE = null;
+  var FONCTIONS = ["Chirurgien-dentiste", "Assistant(e) dentaire"];
+
+  function el(id){ return document.getElementById(id); }
+  function txt(s){ var d = document.createElement("div"); d.textContent = s || ""; return d.innerHTML; }
+  function erreur(zone, t){ el(zone).innerHTML = '<div class="msg msg-err">' + txt(t) + '</div>'; }
+  function eclaircir(hex){
+    var h = String(hex || "").replace("#", "");
+    if (h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+    if (!/^[0-9a-fA-F]{6}$/.test(h)) return "#f6f9ff";
+    var r = parseInt(h.slice(0,2),16), g = parseInt(h.slice(2,4),16), b = parseInt(h.slice(4,6),16);
+    function m(c){ return Math.round(c + (255 - c) * 0.9); }
+    return "rgb(" + m(r) + "," + m(g) + "," + m(b) + ")";
+  }
+
+  (function(){
+    var z = el("fonction"), h = "";
+    FONCTIONS.forEach(function(f){
+      h += '<label><input type="radio" name="fonction" value="' + txt(f) + '"><span>' + txt(f) + '</span></label>';
+    });
+    z.innerHTML = h;
+    z.addEventListener("change", function(){
+      var l = z.querySelectorAll("label");
+      for (var i = 0; i < l.length; i++) l[i].classList.toggle("pris", l[i].querySelector("input").checked);
+    });
+  })();
+  function fonction(){
+    var c = document.querySelector('input[name="fonction"]:checked');
+    return c ? c.value : "";
+  }
+
+  // LES DEPARTEMENTS, les memes que sur le formulaire d'inscription.
+  var DEPARTEMENTS = [["01","Ain"],["02","Aisne"],["03","Allier"],["04","Alpes-de-Haute-Provence"],
+    ["05","Hautes-Alpes"],["06","Alpes-Maritimes"],["07","Ardèche"],["08","Ardennes"],["09","Ariège"],
+    ["10","Aube"],["11","Aude"],["12","Aveyron"],["13","Bouches-du-Rhône"],["14","Calvados"],
+    ["15","Cantal"],["16","Charente"],["17","Charente-Maritime"],["18","Cher"],["19","Corrèze"],
+    ["2A","Corse-du-Sud"],["2B","Haute-Corse"],["21","Côte-d'Or"],["22","Côtes-d'Armor"],
+    ["23","Creuse"],["24","Dordogne"],["25","Doubs"],["26","Drôme"],["27","Eure"],
+    ["28","Eure-et-Loir"],["29","Finistère"],["30","Gard"],["31","Haute-Garonne"],["32","Gers"],
+    ["33","Gironde"],["34","Hérault"],["35","Ille-et-Vilaine"],["36","Indre"],["37","Indre-et-Loire"],
+    ["38","Isère"],["39","Jura"],["40","Landes"],["41","Loir-et-Cher"],["42","Loire"],
+    ["43","Haute-Loire"],["44","Loire-Atlantique"],["45","Loiret"],["46","Lot"],
+    ["47","Lot-et-Garonne"],["48","Lozère"],["49","Maine-et-Loire"],["50","Manche"],["51","Marne"],
+    ["52","Haute-Marne"],["53","Mayenne"],["54","Meurthe-et-Moselle"],["55","Meuse"],
+    ["56","Morbihan"],["57","Moselle"],["58","Nièvre"],["59","Nord"],["60","Oise"],["61","Orne"],
+    ["62","Pas-de-Calais"],["63","Puy-de-Dôme"],["64","Pyrénées-Atlantiques"],
+    ["65","Hautes-Pyrénées"],["66","Pyrénées-Orientales"],["67","Bas-Rhin"],["68","Haut-Rhin"],
+    ["69","Rhône"],["70","Haute-Saône"],["71","Saône-et-Loire"],["72","Sarthe"],["73","Savoie"],
+    ["74","Haute-Savoie"],["75","Paris"],["76","Seine-Maritime"],["77","Seine-et-Marne"],
+    ["78","Yvelines"],["79","Deux-Sèvres"],["80","Somme"],["81","Tarn"],["82","Tarn-et-Garonne"],
+    ["83","Var"],["84","Vaucluse"],["85","Vendée"],["86","Vienne"],["87","Haute-Vienne"],
+    ["88","Vosges"],["89","Yonne"],["90","Territoire de Belfort"],["91","Essonne"],
+    ["92","Hauts-de-Seine"],["93","Seine-Saint-Denis"],["94","Val-de-Marne"],["95","Val-d'Oise"],
+    ["971","Guadeloupe"],["972","Martinique"],["973","Guyane"],["974","La Réunion"],["976","Mayotte"]];
+  (function(){
+    var liste = el("departement");
+    DEPARTEMENTS.forEach(function(d){
+      var o = document.createElement("option");
+      o.value = d[1] + " (" + d[0] + ")";
+      o.textContent = d[0] + " — " + d[1];
+      liste.appendChild(o);
+    });
+    el("pays").addEventListener("change", function(){
+      el("bloc_departement").style.display = this.value === "France" ? "" : "none";
+      el("bloc_autre").style.display = this.value === "Autre" ? "" : "none";
+    });
+  })();
+  function lieuExercice(){
+    var p = el("pays").value;
+    if (p === "France") return el("departement").value;
+    if (p === "Autre") return el("lieu_autre").value.trim();
+    return p;
+  }
+
+  function demarrer(){
+    if (!OF || !FORMATION){
+      el("intro").style.display = "none";
+      erreur("erreur_haut", "Ce lien est incomplet : la formation n'est pas précisée. Écrivez-nous, nous vous inscrirons nous-mêmes.");
+      return;
+    }
+    fetch("/.netlify/functions/inscrire", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({action: "sessions", of: OF})
+    }).then(function(r){ return r.json(); }).then(function(j){
+      if (!j.ok){
+        el("intro").style.display = "none";
+        erreur("erreur_haut", j.message || "La page n'a pas pu être chargée.");
+        return;
+      }
+      INFO = j.organisme || {};
+      el("of_marque").textContent = INFO.marque || "Formation";
+      el("of_marque2").textContent = INFO.marque || "";
+      el("of_accroche").textContent = INFO.accroche || "";
+      document.title = "Être prévenu — " + (INFO.marque || "formation");
+      if (INFO.logo){
+        el("logo").src = INFO.logo; el("logo").style.display = "block"; el("logo").alt = INFO.marque || "";
+        el("logo2").src = INFO.logo; el("logo2").style.display = "block";
+      }
+      FICHE = (INFO.formations || []).filter(function(f){ return f.code === FORMATION; })[0];
+      if (!FICHE){
+        el("intro").style.display = "none";
+        erreur("erreur_haut", "Cette formation n'est pas reconnue. Écrivez-nous" +
+          (INFO.mail_contact ? " à " + INFO.mail_contact : "") + ", nous vous inscrirons nous-mêmes.");
+        return;
+      }
+      var f = el("formation");
+      f.style.setProperty("--c", FICHE.couleur || "#4f7ef8");
+      f.style.setProperty("--fond", eclaircir(FICHE.couleur));
+      el("formation_titre").textContent = FICHE.nom || FORMATION;
+      el("formation_edition").textContent = EDITION ? "Édition " + EDITION : "Prochaine session";
+      el("intro").textContent = EDITION
+        ? "Laissez vos coordonnées : nous vous écrirons dès l'ouverture des inscriptions pour cette édition."
+        : "Aucune date n'est ouverte pour l'instant. Laissez vos coordonnées : nous vous écrirons dès qu'une nouvelle session ouvre ses inscriptions.";
+
+      // UNE SESSION EST PEUT-ETRE OUVERTE ENTRE-TEMPS : on le dit, avec son
+      // lien. La personne reste libre de s'inscrire en liste d'attente si la
+      // date ne lui convient pas.
+      var libres = (j.sessions || []).filter(function(s){
+        return (s.code || "").indexOf(FORMATION + "-") === 0 && !s.complet;
+      });
+      if (libres.length && !EDITION){
+        el("intro").textContent = "Laissez vos coordonnées : nous vous écrirons dès qu'une nouvelle session ouvre ses inscriptions.";
+        el("ouverte").innerHTML = '<div class="msg msg-info"><b>Bonne nouvelle : une session est ouverte.</b><br>' +
+          libres.map(function(s){
+            return txt(s.date_texte) + ' — <a href="inscription.html?of=' + encodeURIComponent(OF) +
+              '&s=' + encodeURIComponent(s.code) + '">s\'inscrire</a>';
+          }).join("<br>") +
+          '<br>Si cette date ne vous convient pas, laissez vos coordonnées ci-dessous.</div>';
+      }
+      el("rgpd").textContent = "Vos coordonnées servent uniquement à vous prévenir de l'ouverture " +
+        "des inscriptions de cette formation. Elles sont conservées par " + (INFO.marque || "l'organisme") +
+        " et ne sont transmises à personne d'autre. Pour y accéder, les corriger ou les faire supprimer" +
+        (INFO.mail_contact ? " : " + INFO.mail_contact : ", écrivez-nous") + ".";
+      el("pied").innerHTML = txt(INFO.marque || "") +
+        (INFO.mail_contact ? "<br>" + txt(INFO.mail_contact) : "") +
+        (INFO.telephone_contact ? " · " + txt(INFO.telephone_contact) : "");
+      el("zone").style.display = "block";
+    }).catch(function(e){
+      el("intro").style.display = "none";
+      erreur("erreur_haut", "Impossible de joindre le serveur : " + e.message);
+    });
+  }
+
+  el("valider").addEventListener("click", function(){
+    var d = {
+      formation: FORMATION, edition: EDITION,
+      nom: el("nom").value.trim().toUpperCase(),
+      prenom: el("prenom").value.trim(),
+      mail: el("mail").value.trim(),
+      telephone: el("telephone").value.trim(),
+      lieu: lieuExercice(),
+      fonction: fonction(),
+      message: el("message").value.trim()
+    };
+    var requis = [["nom","votre nom"],["prenom","votre prénom"],["mail","votre adresse mail"],
+                  ["telephone","votre téléphone"],
+                  ["lieu", el("pays").value === "France" ? "votre département"
+                           : (el("pays").value === "Autre" ? "la précision de votre lieu d'exercice"
+                              : "votre lieu d'exercice")],
+                  ["fonction","votre profession"]];
+    for (var i = 0; i < requis.length; i++){
+      if (!d[requis[i][0]]){ erreur("erreur", "Il manque " + requis[i][1] + "."); return; }
+    }
+    if (d.mail.indexOf("@") < 0 || d.mail.lastIndexOf(".") < d.mail.indexOf("@")){
+      erreur("erreur", "Cette adresse mail ne semble pas valide."); return;
+    }
+    var b = el("valider"), avant = b.textContent;
+    b.disabled = true; b.textContent = "Envoi en cours…";
+    el("erreur").innerHTML = "";
+    fetch("/.netlify/functions/inscrire", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({action: "attente", of: OF, donnees: d})
+    }).then(function(r){ return r.json(); }).then(function(j){
+      if (!j.ok){
+        erreur("erreur", j.message || "L'enregistrement a échoué.");
+        b.disabled = false; b.textContent = avant;
+        return;
+      }
+      el("conf_texte").textContent = "Nous vous écrirons à " + d.mail + " dès l'ouverture des inscriptions de « " +
+        (FICHE.nom || FORMATION) + " »" + (EDITION ? ", édition " + EDITION : "") + ".";
+      el("formulaire").style.display = "none";
+      el("confirmation").style.display = "block";
+      window.scrollTo(0, 0);
+    }).catch(function(e){
+      erreur("erreur", "Envoi impossible : " + e.message);
+      b.disabled = false; b.textContent = avant;
+    });
+  });
+
+  demarrer();
+})();
+</script>
+</body>
+</html>

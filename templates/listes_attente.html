@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block titre %}Listes d'attente{% endblock %}
+{% block entete %}Listes d'attente{% endblock %}
+{% block sous_entete %}Qui souhaite être prévenu·e de la prochaine session d'une formation{% endblock %}
+{% block actions %}
+<a class="btn btn-ghost" href="/"><i class="ti ti-arrow-left"></i>Accueil</a>
+<a class="btn btn-secondary" href="#ajouter"><i class="ti ti-user-plus"></i>Ajouter quelqu'un</a>
+{% endblock %}
+{% block corps %}
+<style>
+.la-chapeau{display:flex;gap:11px;align-items:flex-start;background:var(--bg2);border:1px solid var(--border);
+  border-radius:11px;padding:12px 15px;font-size:12.5px;line-height:1.6;color:var(--muted);margin-bottom:16px}
+.la-ok{background:#e9f7f0;border:1px solid #c5ead8;color:#13704b;border-radius:10px;padding:11px 14px;font-size:13px;margin-bottom:14px}
+.la-ko{background:#fdeaea;border:1px solid #f2cccc;color:#a33333;border-radius:10px;padding:11px 14px;font-size:13px;margin-bottom:14px}
+.la-bloc{background:var(--carte);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:18px}
+.la-tete{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 16px;border-bottom:1px solid var(--border)}
+.la-point{width:11px;height:11px;border-radius:50%;flex:none}
+.la-nom{font-size:15px;font-weight:650}
+.la-ed{font-size:11.5px;font-weight:600;background:var(--bg2);border:1px solid var(--border);border-radius:20px;padding:2px 9px}
+.la-chiffres{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.la-c{font-size:11.5px;border-radius:20px;padding:2px 9px;border:1px solid var(--border);color:var(--muted)}
+.la-c.attente{background:#fdf3e3;border-color:#f0dcb0;color:#8a5a06}
+.la-c.prevenue{background:#eef3fe;border-color:#cfdcfb;color:#2f56b5}
+.la-c.inscrite{background:#e9f7f0;border-color:#c5ead8;color:#13704b}
+.la-ouv{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#e9f7f0;border-bottom:1px solid #c5ead8;
+  padding:11px 16px;font-size:13px;color:#13704b}
+.la-ouv .btn{margin-left:auto}
+.la-rien{padding:10px 16px;font-size:12.5px;color:var(--muted);border-bottom:1px solid var(--border)}
+.la-t{width:100%;border-collapse:collapse;font-size:12.5px}
+.la-t th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);
+  font-weight:600;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
+.la-t td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top;line-height:1.45}
+.la-t tr:last-child td{border-bottom:none}
+.la-t tr.retiree td{opacity:.5}
+.la-qui{font-weight:600}
+.la-msg{font-size:11.5px;color:var(--muted);margin-top:3px;max-width:34em;word-break:break-word}
+.la-chip{font-size:11px;border-radius:20px;padding:2px 8px;white-space:nowrap;display:inline-block}
+.la-chip.attente{background:#fdf3e3;color:#8a5a06}
+.la-chip.prevenue{background:#eef3fe;color:#2f56b5}
+.la-chip.inscrite{background:#e9f7f0;color:#13704b}
+.la-chip.retiree{background:#f1f2f6;color:#6b7280}
+.la-b{border:1px solid var(--border);background:var(--carte);color:var(--text);border-radius:7px;
+  padding:4px 9px;font-size:11.5px;font-family:inherit;cursor:pointer}
+.la-pied{padding:10px 16px;font-size:11.5px;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.la-pied code{font-size:11px;background:var(--bg2);border:1px solid var(--border);border-radius:5px;padding:1px 6px;word-break:break-all}
+.la-vide{padding:30px 16px;text-align:center;color:var(--muted);font-size:13px}
+.la-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px 12px;padding:16px}
+.la-form label{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:600;margin-bottom:4px}
+.la-form input,.la-form select{width:100%}
+.la-scroll{overflow-x:auto}
+</style>
+
+<div class="la-chapeau">
+  <i class="ti ti-info-circle" style="font-size:16px;flex:none"></i>
+  <span>Quand aucune session d'une formation n'est ouverte, le site propose « Je souhaite être recontacté·e
+  à la prochaine ouverture de session ». Les demandes arrivent ici dans les dix minutes, et l'adresse de contact
+  de l'organisme reçoit un mail à chacune. Dès qu'une session de la formation ouvre ses inscriptions, DFM vous
+  propose de prévenir tout le monde : vous relisez le mail, puis vous cliquez. Rien ne part sans vous.</span>
+</div>
+
+{% if envoyes is not none %}
+  {% if (envoyes|int) > 0 %}<div class="la-ok"><i class="ti ti-circle-check"></i> {{ envoyes }} personne{{ 's' if (envoyes|int) > 1 }} prévenue{{ 's' if (envoyes|int) > 1 }} de l'ouverture.</div>{% endif %}
+  {% if (echecs|int) > 0 %}<div class="la-ko">{{ echecs }} envoi{{ 's' if (echecs|int) > 1 }} n'{{ 'ont' if (echecs|int) > 1 else 'a' }} pas pu partir : ces personnes restent à prévenir, réessayez plus tard.</div>{% endif %}
+  {% if (envoyes|int) == 0 and (echecs|int) == 0 %}<div class="la-ko">Aucun envoi : personne n'était coché, ou tout le monde était déjà prévenu.</div>{% endif %}
+{% endif %}
+{% if fait == 'ajoutee' %}<div class="la-ok">Ajouté·e à la liste.</div>{% endif %}
+{% if fait == 'maj' %}<div class="la-ok">Cette personne était déjà sur la liste : sa fiche est mise à jour.</div>{% endif %}
+{% if fait == 'retiree' %}<div class="la-ok">Retiré·e de la liste. La fiche reste visible, grisée.</div>{% endif %}
+{% if fait == 'remise' %}<div class="la-ok">Remis·e sur la liste.</div>{% endif %}
+{% if fait == 'refus' %}<div class="la-ko">Ajout impossible : choisissez la formation et donnez une adresse mail valide.</div>{% endif %}
+{% if souci %}<div class="la-ko">Les listes n'ont pas pu être lues : {{ souci }}</div>{% endif %}
+
+{% for g in listes %}
+<div class="la-bloc">
+  <div class="la-tete">
+    <span class="la-point" style="background:{{ g.couleur }}"></span>
+    <span class="la-nom">{{ g.nom }}</span>
+    {% if g.edition %}<span class="la-ed">Édition {{ g.edition }}</span>{% endif %}
+    <span class="la-chiffres">
+      <span class="la-c attente">{{ g.en_attente }} en attente</span>
+      {% if g.prevenues %}<span class="la-c prevenue">{{ g.prevenues }} prévenue{{ 's' if g.prevenues > 1 }}</span>{% endif %}
+      {% if g.inscrites %}<span class="la-c inscrite">{{ g.inscrites }} inscrite{{ 's' if g.inscrites > 1 }}</span>{% endif %}
+    </span>
+  </div>
+  {% if g.session and g.a_prevenir %}
+  <div class="la-ouv">
+    <i class="ti ti-bell-ringing" style="font-size:17px"></i>
+    <span><b>Une session est ouverte : {{ g.session.date_texte }}</b>{% if g.session.restantes %} ({{ g.session.restantes }} place{{ 's' if g.session.restantes > 1 }}){% endif %}.
+      {{ g.a_prevenir }} personne{{ 's' if g.a_prevenir > 1 }} à prévenir.</span>
+    <a class="btn btn-primary" href="/listes-attente/apercu?formation={{ g.formation|urlencode }}&edition={{ g.edition|urlencode }}&session={{ g.session.code|urlencode }}"><i class="ti ti-eye"></i>Relire le mail et prévenir</a>
+  </div>
+  {% elif not g.session %}
+  <div class="la-rien">Aucune session de cette formation n'est ouverte aux inscriptions. Dès qu'il y en aura une, le bouton pour prévenir apparaîtra ici.</div>
+  {% endif %}
+  <div class="la-scroll">
+  <table class="la-t">
+    <tr><th>#</th><th>Personne</th><th>Contact</th><th>Exercice</th><th>Demande</th><th>État</th><th></th></tr>
+    {% for x in g.personnes %}
+    <tr class="{{ x.statut }}">
+      <td>{{ x.rang }}</td>
+      <td><div class="la-qui">{{ x.prenom }} {{ x.nom }}</div>
+        {% if x.message %}<div class="la-msg">« {{ x.message }} »</div>{% endif %}</td>
+      <td><a href="mailto:{{ x.mail }}">{{ x.mail }}</a>{% if x.telephone %}<br>{{ x.telephone }}{% endif %}</td>
+      <td>{{ x.fonction or '—' }}{% if x.lieu %}<br><span style="color:var(--muted)">{{ x.lieu }}</span>{% endif %}</td>
+      <td style="white-space:nowrap">{{ x.recue_le[8:10] }}/{{ x.recue_le[5:7] }}/{{ x.recue_le[:4] }}
+        <div class="la-msg">{{ x.origine }}</div></td>
+      <td>
+        {% if x.statut == 'attente' %}<span class="la-chip attente">En attente</span>
+        {% elif x.statut == 'prevenue' %}<span class="la-chip prevenue" title="{{ x.prevenu_session }}">Prévenue le {{ x.prevenu_le[8:10] }}/{{ x.prevenu_le[5:7] }}</span>
+        {% elif x.statut == 'inscrite' %}<a class="la-chip inscrite" href="/session/{{ x.inscrite_session }}">Inscrite</a>
+        {% else %}<span class="la-chip retiree">Retirée</span>{% endif %}
+      </td>
+      <td>
+        <form method="post" action="/listes-attente/personne" style="margin:0">
+          <input type="hidden" name="cle" value="{{ x.cle }}">
+          <input type="hidden" name="qui" value="{{ x.prenom }} {{ x.nom }}">
+          {% if x.statut == 'retiree' %}
+          <button class="la-b" name="quoi" value="remettre" title="La remettre sur la liste"><i class="ti ti-arrow-back-up"></i></button>
+          {% else %}
+          <button class="la-b" name="quoi" value="retirer" title="La retirer de la liste (la fiche reste, grisée)"
+            onclick="return confirm('Retirer cette personne de la liste ? Sa fiche reste visible, grisée.')"><i class="ti ti-user-minus"></i></button>
+          {% endif %}
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  </div>
+  {% if lien %}
+  <div class="la-pied"><i class="ti ti-link"></i>Lien du formulaire pour cette liste :
+    <code>{{ lien }}{{ g.formation }}{% if g.edition %}&amp;edition={{ g.edition|urlencode }}{% endif %}</code></div>
+  {% endif %}
+</div>
+{% else %}
+<div class="la-bloc"><div class="la-vide"><i class="ti ti-hourglass" style="font-size:22px;display:block;margin-bottom:6px"></i>
+  Personne n'attend pour l'instant. Les demandes arriveront par le bouton « Je souhaite être recontacté·e
+  à la prochaine ouverture de session » du site.</div></div>
+{% endfor %}
+
+<div class="la-bloc" id="ajouter">
+  <div class="la-tete"><i class="ti ti-user-plus"></i><span class="la-nom">Ajouter quelqu'un à la main</span>
+    <span class="la-chiffres" style="color:var(--muted);font-size:12px">une demande reçue par téléphone ou par mail</span></div>
+  <form method="post" action="/listes-attente/personne">
+    <input type="hidden" name="quoi" value="ajouter">
+    <div class="la-form">
+      <div><label>Formation</label><select name="formation" required>
+        <option value="">Choisissez…</option>
+        {% for c, n in formations %}<option value="{{ c }}">{{ n }}</option>{% endfor %}
+      </select></div>
+      <div><label>Édition (facultatif)</label><input name="edition" placeholder="ex. 2027-2028"></div>
+      <div><label>Prénom</label><input name="prenom"></div>
+      <div><label>Nom</label><input name="nom"></div>
+      <div><label>Mail</label><input name="mail" type="email" required></div>
+      <div><label>Téléphone</label><input name="telephone"></div>
+      <div><label>Profession</label><select name="fonction"><option>Chirurgien-dentiste</option><option>Assistant(e) dentaire</option><option value="">—</option></select></div>
+      <div><label>Lieu d'exercice</label><input name="lieu"></div>
+      <div style="grid-column:1/-1"><label>Message</label><input name="message"></div>
+      <div><button class="btn btn-primary" type="submit"><i class="ti ti-plus"></i>Ajouter</button></div>
+    </div>
+  </form>
+</div>
+{% endblock %}

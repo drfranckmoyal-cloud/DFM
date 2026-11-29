@@ -100,8 +100,36 @@ def publier_organisme(organisme):
         "mail_contact": p.get("mail_contact") or "",
         "telephone_contact": p.get("telephone_contact") or "",
         "logo": logo,
+        # LES FORMATIONS DE L'ORGANISME — 29/11/2026. La page « etre prevenu de
+        # la prochaine session » (attente.html) les lit pour nommer la
+        # formation du lien, et la fonction en ligne pour refuser un code
+        # inconnu. Voir attente.py.
+        "formations": formations_publiques(organisme),
     }], "resolution=merge-duplicates")
     return True
+
+
+def formations_publiques(organisme):
+    """Les formations qu'un organisme peut annoncer : celles dont il a tenu ou
+    tient une session, et celles qui n'en ont encore aucune (une formation en
+    preparation n'appartient a personne, chacun peut en recevoir les demandes).
+    CLOISONNEMENT : une formation tenue par l'AUTRE organisme seulement n'y
+    figure pas."""
+    import sessions as _s
+    par = {}
+    for code, v in _s.SESSIONS.items():
+        f = v.get("formation") or ""
+        if f:
+            par.setdefault(f, set()).add(_s.organisme_de(code) or "")
+    rendu = []
+    for code, f in _s.FORMATIONS.items():
+        orgs = par.get(code)
+        if orgs and organisme not in orgs:
+            continue
+        rendu.append({"code": code,
+                      "nom": f.get("titre_complet") or f.get("nom_formation") or code,
+                      "couleur": f.get("couleur") or "#4f7ef8"})
+    return rendu
 
 
 def publier(code_session, ouverte=True):

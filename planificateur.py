@@ -133,6 +133,7 @@ def _guetter():
     _guetter_sante()
     avances += _guetter_inscriptions()
     _guetter_rebonds()
+    _guetter_attente()
     return avances
 
 
@@ -159,6 +160,35 @@ def _guetter_rebonds(maintenant=None):
         return 0
     if n:
         _noter("%d mail(s) non delivre(s) signale(s)." % n)
+    return n
+
+
+# LES LISTES D'ATTENTE D'OUVERTURE, toutes les dix minutes — 29/11/2026.
+# Voir attente.py. Aucun mail aux personnes ne part d'ici : seule l'alerte a
+# l'organisme (« une nouvelle demande est arrivee »).
+ATTENTE_SECONDES = 600
+_dernier_attente = None
+
+
+def _guetter_attente(maintenant=None):
+    """Releve les demandes « etre prevenu ». SUR LE SERVEUR SEULEMENT : le Mac
+    poserait la marque d'import dans Supabase et garderait la demande pour lui."""
+    global _dernier_attente
+    import rebonds
+    if not rebonds.serveur():
+        return 0
+    maintenant = maintenant or datetime.datetime.now()
+    if _dernier_attente and (maintenant - _dernier_attente).total_seconds() < ATTENTE_SECONDES:
+        return 0
+    _dernier_attente = maintenant
+    try:
+        import attente
+        n = attente.guetter()
+    except Exception as e:
+        _noter("Releve des listes d'attente en echec : %s" % str(e)[:160])
+        return 0
+    if n:
+        _noter("%d demande(s) de liste d'attente rangee(s)." % n)
     return n
 
 

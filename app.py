@@ -157,7 +157,24 @@ def commun():
         # Le volet comptable n'apparait que pour l'organisme qui a un
         # rapprochement bancaire charge.
         "compta_ok": _compta_ok(),
+        # Les personnes qui attendent l'ouverture d'une formation : le chiffre
+        # du menu, lu dans attente.json, sans reseau.
+        "nb_attente": _nb_attente(),
     }
+def _ouvertures_attente():
+    try:
+        import attente
+        if not attente.compter():
+            return []
+        return attente.resume()[1]
+    except Exception:
+        return []
+def _nb_attente():
+    try:
+        import attente
+        return attente.compter()
+    except Exception:
+        return 0
 def _compta_ok():
     try:
         import comptabilite as _C
@@ -270,8 +287,13 @@ def tableau_de_bord():
     recents.sort(key=lambda l: l["horodateur"], reverse=True)
     courbes = donnees.courbes_formations(g["sessions"])
     satis = _satisfaction_accueil() if _par("page_accueil", "nouvelle") != "classique" else None
+    # LES LISTES D'ATTENTE A PREVENIR — 29/11/2026 : une session est ouverte et
+    # des personnes attendaient sa formation. Lu seulement s'il y a du monde en
+    # attente (attente.compter ne touche pas au reseau).
+    ouvertures = _ouvertures_attente()
+    total_alertes += len(ouvertures)
     return render_template(_gabarit("dashboard", "page_accueil"), g=g, prochaine=prochaine, satis=satis,
-                           total_alertes=total_alertes, fiches=fiches,
+                           total_alertes=total_alertes, fiches=fiches, ouvertures=ouvertures,
                            recents=recents[:8], courbes=courbes,
                            activite=[dict(e, style=journal.style(e["type_action"])) for e in g["journal"][:7]],
                            journal_souci=g.get("journal_souci") or "")
@@ -301,6 +323,108 @@ def regler_non_delivre():
         except Exception:
             pass
     return redirect("/mails-non-delivres")
+# --------------------------------------------------------------------------
+# LES LISTES D'ATTENTE D'OUVERTURE — 29/11/2026. Voir attente.py.
+# --------------------------------------------------------------------------
+def _attente_org():
+    try:
+        import profil
+        return profil.actif() or "mon-organisme"
+    except Exception:
+        return "mon-organisme"
+@app.route("/listes-attente")
+def page_listes_attente():
+    """Qui attend l'ouverture de quelle formation, dans l'ordre des demandes."""
+    import attente
+    org = _attente_org()
+    try:
+        listes = attente.lister(org)
+        souci = ""
+    except Exception as e:
+        listes, souci = [], str(e)[:200]
+    lien = ""
+    try:
+        import sessions as _s
+        base = next((str(_s.session(c).get("url_signature") or "").rstrip("/")
+                     for c in _s.SESSIONS if _s.organisme_de(c) == org), "")
+        lien = base + "/attente.html?of=" + org + "&f=" if base else ""
+    except Exception:
+        pass
+    return render_template("listes_attente.html", listes=listes, souci=souci, lien=lien,
+                           formations=[(c, attente.nom_formation(c)) for c in FORMATIONS],
+                           envoyes=request.args.get("envoyes"), echecs=request.args.get("echecs"),
+                           fait=request.args.get("fait") or "")
+@app.route("/listes-attente/apercu")
+def apercu_liste_attente():
+    """Avant d'annoncer une session : le mail tel qu'il part, et à qui."""
+    import attente
+    org = _attente_org()
+    formation = request.args.get("formation") or ""
+    edition = request.args.get("edition") or ""
+    code = request.args.get("session") or ""
+    groupe = next((g for g in attente.lister(org)
+                   if g["formation"] == formation and g["edition"] == edition), None)
+    if not groupe or not any(s["code"] == code for s in groupe["sessions"]):
+        return redirect("/listes-attente")
+    cibles = attente.a_prevenir_pour(groupe["personnes"], code)
+    objet, html = attente.mail_pour(cibles[0] if cibles else {"prenom": "Camille"}, code)
+    # Le logo voyage en piece jointe dans le vrai mail ; a l'ecran, on le pose
+    # en clair pour que l'apercu ressemble a ce que la personne recevra.
+    try:
+        import base64
+        import mails as _m
+        import profil
+        logo = profil.logo(org)
+        if logo:
+            html = _m.poser_logo(html, logo, source="data:image/png;base64," + base64.b64encode(logo).decode())
+    except Exception:
+        pass
+    import sessions as _s
+    return render_template("listes_attente_apercu.html", groupe=groupe, cibles=cibles,
+                           objet=objet, html=html, code=code, S=_s.session(code),
+                           garde=_of_garde("mail"))
+@app.route("/listes-attente/prevenir", methods=["POST"])
+def prevenir_liste_attente():
+    """Le clic de Franck : le mail d'ouverture part aux personnes cochées."""
+    import attente
+    org = _attente_org()
+    formation = request.form.get("formation") or ""
+    edition = request.form.get("edition") or ""
+    code = request.form.get("session") or ""
+    if _of_garde("mail"):
+        return redirect("/listes-attente")
+    cles = set(request.form.getlist("cle"))
+    envoyes, echecs = attente.prevenir(org, formation, edition, code,
+                                       par=journal.AUTEUR or "", cles=cles)
+    return redirect("/listes-attente?envoyes=%d&echecs=%d" % (len(envoyes), len(echecs)))
+@app.route("/listes-attente/personne", methods=["POST"])
+def personne_liste_attente():
+    """Retirer quelqu'un de la liste, l'y remettre, ou l'ajouter à la main
+    (une demande reçue par téléphone ou par mail)."""
+    import attente
+    org = _attente_org()
+    quoi = request.form.get("quoi") or ""
+    cle = request.form.get("cle") or ""
+    qui = (request.form.get("qui") or "").strip()
+    if quoi == "retirer" and attente.retirer(org, cle, par=journal.AUTEUR or ""):
+        journal.ecrire("Liste d'attente modifiée", qui, "retiré·e de la liste — " + cle.split("|")[0], "", "")
+        return redirect("/listes-attente?fait=retiree")
+    if quoi == "remettre" and attente.remettre(org, cle):
+        journal.ecrire("Liste d'attente modifiée", qui, "remis·e sur la liste — " + cle.split("|")[0], "", "")
+        return redirect("/listes-attente?fait=remise")
+    if quoi == "ajouter":
+        d = {c: (request.form.get(c) or "").strip() for c in attente.CHAMPS}
+        formation = (request.form.get("formation") or "").strip()
+        edition = (request.form.get("edition") or "").strip()
+        if formation in FORMATIONS and "@" in d.get("mail", ""):
+            f, nouvelle = attente.ajouter(org, formation, edition, d, origine="saisie à la main")
+            if f:
+                journal.ecrire("Demande de liste d'attente",
+                               ("%s %s" % (f.get("prenom") or "", f.get("nom") or "")).strip() or f["mail"],
+                               "%s — %s (saisie à la main)" % (attente.nom_formation(formation), f["mail"]), "", "")
+                return redirect("/listes-attente?fait=" + ("ajoutee" if nouvelle else "maj"))
+        return redirect("/listes-attente?fait=refus")
+    return redirect("/listes-attente")
 @app.route("/session/<code>/adresse", methods=["POST"])
 def corriger_adresse(code):
     """« Corriger l'adresse » — 28/11/2026. Voir adresses.py : l'adresse est

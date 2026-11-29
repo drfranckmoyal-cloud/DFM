@@ -37,6 +37,11 @@
       {{ g.alertes.a_valider }} demande{{ 's' if g.alertes.a_valider > 1 }} d'inscription à valider
       — {{ gens(g.alertes.qui_a_valider, g.alertes.a_valider) }}</div>
     {% endif %}
+    {% for o in ouvertures or [] %}
+    <div><i class="ti ti-bell-ringing" style="font-size:13px"></i>
+      <a class="al-lien" href="/listes-attente">{{ o.n }} personne{{ 's' if o.n > 1 }} à prévenir · {{ o.nom }}{% if o.edition %} {{ o.edition }}{% endif %}</a>
+      — la session du {{ o.session.date_texte }} est ouverte</div>
+    {% endfor %}
     {% if g.alertes.non_delivres %}
     <div><i class="ti ti-mail-off" style="font-size:13px"></i>
       <a class="al-lien" href="/mails-non-delivres">{{ g.alertes.non_delivres }} mail{{ 's' if g.alertes.non_delivres > 1 }} non délivré{{ 's' if g.alertes.non_delivres > 1 }}</a>

@@ -122,6 +122,14 @@ html[data-sombre] .db-f-g{color:#8fb0ff}
     <span class="ap-af-t">annulation{{ 's' if g.alertes.annulations > 1 }} à valider</span>
     <span class="ap-af-s">{{ gens(g.alertes.qui_annulations, g.alertes.annulations) }}</span></div></div>
   {% endif %}
+  {# LES LISTES D'ATTENTE A PREVENIR — 29/11/2026 : une session est ouverte,
+     et des personnes attendaient sa formation. #}
+  {% for o in ouvertures or [] %}
+  <div class="ap-af ap-af-vert"><b>{{ o.n }}</b><div>
+    <span class="ap-af-t"><a class="al-lien" href="/listes-attente">personne{{ 's' if o.n > 1 }} à prévenir · {{ o.nom }}{% if o.edition %} {{ o.edition }}{% endif %}</a></span>
+    <span class="ap-af-s">Elle{{ 's' if o.n > 1 }} attendai{{ 'ent' if o.n > 1 else 't' }} une session : celle du {{ o.session.date_texte }} est ouverte.</span>
+    <a class="btn ap-btn-noir" href="/listes-attente">Prévenir</a></div></div>
+  {% endfor %}
   {# UN MAIL REVENU EN NON-REMISE se voit des l'accueil — 28/11/2026. #}
   {% if g.alertes.non_delivres %}
   <div class="ap-af ap-af-rouge"><b>{{ g.alertes.non_delivres }}</b><div>
