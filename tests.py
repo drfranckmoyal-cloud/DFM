@@ -3876,6 +3876,26 @@ def _tests_listes_attente(attente, alerte, journal, ORG):
         acces.protege, attente._envoyer_un = gardes_ecran
 
 
+def tests_signature_apres_envoi():
+    """UNE SIGNATURE ANTERIEURE A LA CONVENTION EN COURS NE VAUT PAS POUR ELLE —
+    29/11/2026. Lucie TASGIN avait signe a 975 EUR ; une remise lui vaut une
+    nouvelle convention, et l'ancienne signature ne doit pas s'y poser seule."""
+    print("\n  LA SIGNATURE DOIT SUIVRE LA CONVENTION")
+    import preuves
+    verifier("signee apres l'envoi : valable",
+             preuves.posterieure("2026-11-28T12:33:00+00:00", "28/11/2026 08:34"))
+    verifier("signee avant le nouvel envoi : ignoree",
+             not preuves.posterieure("2026-11-28T12:33:00+00:00", "29/11/2026 10:00"))
+    verifier("l'heure de Paris est prise en compte (13 h 33 a Paris = 12 h 33 UTC)",
+             preuves.posterieure("2026-11-28T12:33:00+00:00", "28/11/2026 13:33")
+             and not preuves.posterieure("2026-11-28T12:33:00+00:00", "28/11/2026 13:34"))
+    verifier("une date illisible ne fait jamais perdre une signature",
+             preuves.posterieure("", "28/11/2026 08:34") and preuves.posterieure("2026-11-28T12:33:00+00:00", ""))
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "relever_signatures.py"),
+               encoding="utf-8").read()
+    verifier("la relevee s'en sert", "_pv.posterieure(" in src and 'ligne.get("mail1_envoye_le")' in src)
+
+
 def main():
     print()
     print("  LES TESTS DE DFM")
@@ -3895,7 +3915,8 @@ def main():
                   tests_archive_et_verrous, tests_attestations_par_vagues,
                   tests_inscrite_a_la_main, tests_miroir_debloque,
                   tests_renvoi_apres_annulation, tests_mails_non_delivres,
-                  tests_corriger_adresse, tests_listes_attente):
+                  tests_corriger_adresse, tests_listes_attente,
+                  tests_signature_apres_envoi):
         try:
             essai()
         except Exception as e:

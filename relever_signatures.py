@@ -65,22 +65,33 @@ signataires = {}
 for enregistrement in _classees:
     nom = (enregistrement.get("praticien") or "").strip()
     cle = cle_nom(nom)
-    # PREMIER GAGNE : la liste est deja ordonnee du plus sur au moins sur.
-    if nom and cle not in signataires:
-        signataires[cle] = (nom, enregistrement.get("created_at", ""))
+    # TOUTES LES SIGNATURES DE LA PERSONNE, dans l'ordre du plus sur au moins
+    # sur : il faut pouvoir ecarter celles qui precedent la convention en cours.
+    if nom:
+        signataires.setdefault(cle, []).append((nom, enregistrement.get("created_at", "")))
 compte = 0
 rapproches = set()
 for ligne in en_attente:
     nom_prenom = f"{ligne['prenom']} {ligne['nom']}".strip()
     cle = cle_nom(nom_prenom)
+    # UNE SIGNATURE ANTERIEURE A LA CONVENTION EN COURS NE VAUT PAS POUR ELLE
+    # (29/11/2026, voir preuves.posterieure) : nouvelle convention apres une
+    # remise accordee, ou renvoi apres correction.
+    valables = [s for s in signataires.get(cle, [])
+                if _pv.posterieure(s[1], ligne.get("mail1_envoye_le"))]
     if cle in signataires:
         rapproches.add(cle)
+    if valables:
+        choisie = valables[0]
         suivi.marquer(ligne, "signe_le", code=CODE,
-                      detail="signe le " + str(signataires[cle][1])[:16].replace("T", " a "))
-        tel_quel = signataires[cle][0]
+                      detail="signe le " + str(choisie[1])[:16].replace("T", " a "))
+        tel_quel = choisie[0]
         ecart = "" if tel_quel == nom_prenom else f"  (signe « {tel_quel} »)"
         print(f"   . {nom_prenom} a signe -> enregistre dans le suivi.{ecart}")
         compte += 1
+    elif cle in signataires:
+        print(f"   . {nom_prenom} : pas encore signe la convention en cours "
+              f"(signature plus ancienne ignoree).")
     else:
         print(f"   . {nom_prenom} : pas encore signe.")
 # Une signature qui ne correspond a personne restait invisible : le praticien
@@ -100,7 +111,7 @@ try:
     connus |= {cle_nom(c.get("raison_sociale") or "") for c in (_cl.tous() or {}).values()}
 except Exception:
     pass
-orphelines = [v[0] for k, v in signataires.items() if k not in rapproches and k not in connus]
+orphelines = [v[0][0] for k, v in signataires.items() if k not in rapproches and k not in connus]
 if orphelines:
     print(f"-> ATTENTION : {len(orphelines)} signature(s) sans inscrit correspondant :")
     for o in orphelines:

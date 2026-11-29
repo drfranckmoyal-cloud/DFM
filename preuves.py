@@ -69,3 +69,31 @@ def ecartes(enregistrements, code_session):
     if not code:
         return []
     return [x for x in (enregistrements or []) if _code(x) and _code(x) != code]
+
+
+def posterieure(cree_le, envoye_le):
+    """La signature a-t-elle ete posee APRES l'envoi de la convention ?
+
+    POURQUOI — 29/11/2026. Lucie TASGIN avait signe sa convention a 975 EUR ;
+    Franck lui accorde 10 % et lui envoie une NOUVELLE convention. Sa
+    signature remise a zero, la relevee retrouvait aussitot l'ancienne — du
+    28/11, sur l'ancien montant — et la posait sur le nouveau document sans
+    qu'elle ait rien signe. Une signature anterieure au dernier envoi de la
+    convention ne peut pas etre celle de cette convention.
+
+    `cree_le` : horodatage Supabase (ISO, UTC). `envoye_le` : « jj/mm/aaaa hh:mm »,
+    heure de Paris, comme l'ecrit le suivi. DANS LE DOUTE, ON GARDE : une date
+    illisible ne doit jamais faire perdre une vraie signature.
+    """
+    from datetime import datetime
+    try:
+        from zoneinfo import ZoneInfo
+        envoi = datetime.strptime(str(envoye_le or "").strip()[:16], "%d/%m/%Y %H:%M")
+        envoi = envoi.replace(tzinfo=ZoneInfo("Europe/Paris"))
+        cree = datetime.fromisoformat(str(cree_le or "").strip().replace("Z", "+00:00"))
+        if cree.tzinfo is None:
+            return True
+    except Exception:
+        return True
+    return cree >= envoi
+
