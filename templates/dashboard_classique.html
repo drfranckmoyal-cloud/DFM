@@ -71,7 +71,7 @@ html[data-sombre] .al-lien,html[data-sombre] .al-qui{color:inherit}
 
   <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
 
-    <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px">
+    <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px">
       <div class="kpi" style="padding:14px 15px">
         <div class="kpi-icon" style="width:30px;height:30px;margin-bottom:9px;background:#eef3fe"><i class="ti ti-users" style="color:var(--accent);font-size:15px"></i></div>
         <div class="kpi-label" style="font-size:10px">Praticiens formés</div>
@@ -80,9 +80,15 @@ html[data-sombre] .al-lien,html[data-sombre] .al-qui{color:inherit}
       </div>
       <div class="kpi" style="padding:14px 15px">
         <div class="kpi-icon" style="width:30px;height:30px;margin-bottom:9px;background:#eafaf3"><i class="ti ti-coin" style="color:var(--success);font-size:15px"></i></div>
-        <div class="kpi-label" style="font-size:10px">CA généré</div>
+        <div class="kpi-label" style="font-size:10px">CA encaissé</div>
         <div class="kpi-value" style="font-size:25px">{{ g.ca_total|euros }}</div>
-        <div class="kpi-sub" style="font-size:11px">{{ g.prix_moyen|euros }} / inscrit</div>
+        <div class="kpi-sub" style="font-size:11px">{{ g.ca_periode or 'aucune session encore' }}</div>
+      </div>
+      <div class="kpi" style="padding:14px 15px">
+        <div class="kpi-icon" style="width:30px;height:30px;margin-bottom:9px;background:#e9f8fb"><i class="ti ti-hourglass" style="color:#2aa7c0;font-size:15px"></i></div>
+        <div class="kpi-label" style="font-size:10px">Attendu, non encaissé</div>
+        <div class="kpi-value" style="font-size:25px">{{ g.ca_reste|euros }}</div>
+        <div class="kpi-sub" style="font-size:11px">sur {{ g.ca_attendu_total|euros }} attendus</div>
       </div>
       <div class="kpi" style="padding:14px 15px">
         <div class="kpi-icon" style="width:30px;height:30px;margin-bottom:9px;background:#f0eefe"><i class="ti ti-calendar-event" style="color:var(--accent2);font-size:15px"></i></div>

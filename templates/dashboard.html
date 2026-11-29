@@ -96,8 +96,12 @@ html[data-sombre] .db-f-g{color:#8fb0ff}
   <div class="ap-score">
     <div class="ap-s" style="--pt:#4f7ef8"><div class="ap-s-l">Praticiens formés</div><div class="ap-gros">{{ g.praticiens_formes }}</div>
       <div class="ap-sous">{{ courbes.total[-1] }} inscrit{{ 's' if courbes.total[-1] > 1 }} ce mois</div></div>
-    <div class="ap-s" style="--pt:#2fc28b"><div class="ap-s-l">CA généré</div><div class="ap-gros">{{ g.ca_total|euros }}</div>
-      <div class="ap-sous">{{ g.prix_moyen|euros }} par inscrit</div></div>
+    {# LE CA DIT SA PERIODE, ET CE QUI RESTE A VENIR — 29/11/2026. L'ancien intitulé
+       ne disait ni sur quelle période ni s'il s'agissait d'argent reçu. #}
+    <div class="ap-s" style="--pt:#2fc28b" title="Argent déjà reçu (acomptes compris), toutes sessions DFM confondues{% if g.ca_periode %} : {{ g.ca_periode }}{% endif %}. Les formations d'avant DFM n'y sont pas. {{ g.prix_moyen|euros }} en moyenne par inscrit réglé."><div class="ap-s-l">CA encaissé</div><div class="ap-gros">{{ g.ca_total|euros }}</div>
+      <div class="ap-sous">{{ g.ca_periode or 'aucune session encore' }}</div></div>
+    <div class="ap-s" style="--pt:#5fd0e6" title="Ce que les inscrits doivent encore, sur {{ g.ca_attendu_total|euros }} de chiffre d'affaires attendu{% if g.ca_periode %} ({{ g.ca_periode }}){% endif %}. Les invités n'y sont pas."><div class="ap-s-l">Attendu, non encaissé</div><div class="ap-gros">{{ g.ca_reste|euros }}</div>
+      <div class="ap-sous">sur {{ g.ca_attendu_total|euros }} attendus{% if g.ca_reste_passees %} · dont {{ g.ca_reste_passees|euros }} de sessions passées{% endif %}</div></div>
     <div class="ap-s" style="--pt:#a48bff"><div class="ap-s-l">Sessions</div><div class="ap-gros">{{ g.sessions_organisees }}</div>
       <div class="ap-sous">{{ g.sessions_en_cours }} en cours · {{ g.formations_realisees }} réalisée{{ 's' if g.formations_realisees > 1 }}</div></div>
     <div class="ap-s" style="--pt:#ffb547"><div class="ap-s-l">Conventions en attente</div><div class="ap-gros">{{ g.conv_attente }}</div>

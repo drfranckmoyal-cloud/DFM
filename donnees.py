@@ -359,8 +359,38 @@ def non_delivres_de(sessions):
     return qui
 
 
+_MOIS_ABREGE = ["", "janv.", "févr.", "mars", "avr.", "mai", "juin",
+                "juil.", "août", "sept.", "oct.", "nov.", "déc."]
+
+
+def periode_sessions(sessions):
+    """LA PERIODE DU CHIFFRE D'AFFAIRES — 29/11/2026. Franck : « CA généré : on
+    ne sait pas sur quelle période ». Le chiffre additionne toutes les sessions
+    tenues dans DFM ; on dit donc lesquelles, du mois de la première au mois de
+    la dernière. Seules comptent celles qui portent de l'argent, encaissé ou
+    attendu : une session ouverte où personne n'est inscrit n'allonge pas la
+    période d'un chiffre qu'elle ne change pas.
+    Rend par exemple « sessions d'oct. 2026 à juin 2027 »."""
+    avec = [s for s in sessions if (s.get("encaisse") or 0) or (s.get("attendu") or 0)]
+    if not avec:
+        return ""
+    debuts = sorted(s["debut"] for s in avec)
+    mois = lambda d: "%s %d" % (_MOIS_ABREGE[d.month], d.year)
+    de = lambda m: ("d'" if m[0] in "aeiouéèêâîôûAEIOU" else "de ") + m
+    a, b = mois(debuts[0]), mois(debuts[-1])
+    if a == b:
+        return "session" + ("s" if len(avec) > 1 else "") + " " + de(a)
+    return "sessions " + de(a) + " à " + b
+
+
 def global_kpi():
     sessions = toutes_sessions()
+    # CE QUI RESTE A ENCAISSER, sessions passées comprises — 29/11/2026. Un
+    # impayé d'une session terminée est justement celui qu'il ne faut pas
+    # perdre de vue ; « reste_du », plus bas, ne regarde que celles à venir.
+    # Un trop-perçu ne vient pas masquer le reste dû d'une autre session.
+    reste_total = sum(max(0, s["reste_du"]) for s in sessions)
+    reste_passees = sum(max(0, s["reste_du"]) for s in sessions if s["passee"])
     annee = date.today().year
     encaisse = sum(s["encaisse"] for s in sessions if s["debut"].year == annee)
     attendu = sum(s["attendu"] for s in sessions if s["debut"].year == annee)
@@ -379,6 +409,9 @@ def global_kpi():
         "praticiens_formes": sum(len(s["actifs"]) for s in sessions),
         "villes": _villes(sessions),
         "ca_total": sum(s["encaisse"] for s in sessions),
+        "ca_periode": periode_sessions(sessions),
+        "ca_attendu_total": sum(s["attendu"] for s in sessions),
+        "ca_reste": reste_total, "ca_reste_passees": reste_passees,
         "sessions_organisees": len(sessions),
         "sessions_en_cours": len([s for s in sessions if not s["passee"]]),
         "conv_attente": sum(1 for s in sessions for l in s["actifs"]

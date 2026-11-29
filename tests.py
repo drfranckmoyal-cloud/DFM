@@ -3896,6 +3896,33 @@ def tests_signature_apres_envoi():
     verifier("la relevee s'en sert", "_pv.posterieure(" in src and 'ligne.get("mail1_envoye_le")' in src)
 
 
+def tests_periode_du_ca():
+    """LE CA DIT SUR QUELLE PERIODE IL PORTE — 29/11/2026. Franck : « CA généré :
+    on ne sait pas sur quelle période ; CA attendu non encaissé »."""
+    print("\n  LE CHIFFRE D'AFFAIRES DE L'ACCUEIL")
+    from datetime import date as _d
+    import donnees
+    s = lambda d, enc, att: {"debut": d, "encaisse": enc, "attendu": att}
+    verifier("de la premiere a la derniere session qui porte de l'argent",
+             donnees.periode_sessions([s(_d(2026, 10, 28), 100, 100), s(_d(2027, 4, 1), 0, 0),
+                                       s(_d(2027, 6, 3), 0, 975)]) == "sessions d'oct. 2026 à juin 2027",
+             donnees.periode_sessions([s(_d(2026, 10, 28), 100, 100), s(_d(2027, 6, 3), 0, 975)]))
+    verifier("« de » devant une consonne",
+             donnees.periode_sessions([s(_d(2026, 6, 1), 1, 1), s(_d(2027, 2, 1), 1, 1)]) == "sessions de juin 2026 à févr. 2027")
+    verifier("une seule session : un seul mois",
+             donnees.periode_sessions([s(_d(2026, 10, 28), 1, 1)]) == "session d'oct. 2026")
+    verifier("aucune session avec de l'argent : rien", donnees.periode_sessions([s(_d(2026, 10, 28), 0, 0)]) == "")
+    racine = os.path.dirname(os.path.abspath(__file__))
+    for page in ("dashboard.html", "dashboard_classique.html"):
+        src = open(os.path.join(racine, "templates", page), encoding="utf-8").read()
+        verifier("%s : le CA dit sa periode et ce qui reste a encaisser" % page,
+                 "CA encaissé" in src and "g.ca_periode" in src and "Attendu, non encaissé" in src
+                 and "g.ca_reste" in src and "CA généré" not in src)
+    src = open(os.path.join(racine, "donnees.py"), encoding="utf-8").read()
+    verifier("le reste a encaisser compte aussi les sessions passees",
+             'reste_total = sum(max(0, s["reste_du"]) for s in sessions)' in src)
+
+
 def main():
     print()
     print("  LES TESTS DE DFM")
@@ -3916,7 +3943,7 @@ def main():
                   tests_inscrite_a_la_main, tests_miroir_debloque,
                   tests_renvoi_apres_annulation, tests_mails_non_delivres,
                   tests_corriger_adresse, tests_listes_attente,
-                  tests_signature_apres_envoi):
+                  tests_signature_apres_envoi, tests_periode_du_ca):
         try:
             essai()
         except Exception as e:
