@@ -3933,6 +3933,54 @@ def tests_periode_du_ca():
     verifier("l'annee se compte a la date du versement, pas a celle de la formation",
              '_date_versement(v.get("le"))' in src and "d.year == annee_en_cours" in src)
 
+def tests_ecarts_comptabilite():
+    """LES ECARTS DE L'ECRAN COMPTABILITE SE REFONT A L'EURO PRES — 29/11/2026.
+    Franck : « il y a un delta dans encaissé, facturé et rapprochées »."""
+    print("\n  POURQUOI LES TOTAUX DE LA COMPTABILITE DIFFERENT")
+    import json as _json
+    import tempfile
+    import comptabilite as C
+    E = lambda i, m, st, nat="formation": {"id": i, "date": "2026-10-01", "montant": m, "payeur": "x", "libelle": "",
+                                           "nature": nat, "rattachement": None, "pieces": [], "statut": st, "ecart": "", "note": ""}
+    F = lambda n, m, st, enc=(), note="", sess="Usures": {"cle": n, "numero": n, "date": "2026-10-01", "client": "Mme " + n,
+                                                          "personne": "", "session": "s", "session_libelle": sess, "montant": m,
+                                                          "chemin": "", "origine": "DFM", "encaissements": list(enc),
+                                                          "encaisse": 0, "statut": st, "note": note}
+    d = {"organisme": "essai", "releves_jusquau": "2026-10-30",
+         "encaissements": [E("B1", 975, "Justifié"), E("B2", 950, "Justifié (versement Stripe détaillé)", "stripe"),
+                           E("B3", 975, "Justifié"), E("B4", 25.99, "Hors formation — justificatif à joindre", "remboursement")],
+         "factures": [F("F1", 975, "Encaissée", ["B1"]), F("F2", 975, "Encaissée (carte)", ["B2"]),
+                      F("F3", 975, "Annulée par avoir", ["B3"], "annulée par l'avoir AV1 ; encaissée"),
+                      F("AV1", -975, "Avoir", note="avoir sur la facture F3 — Inscription annulée ; somme remboursée"),
+                      F("F4", 6000, "Non encaissée", sess="Esthétique 360"), F("F5", 975, "Payée par carte"),
+                      F("F6", 975, "Payée par carte, versement après le dernier relevé")]}
+    garde = C.FICHIER
+    try:
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+            _json.dump(d, f)
+        C.FICHIER = f.name
+        x = C.ecarts("essai")
+        R = C.resume("essai")
+        for cle in ("enc_just", "just_fac", "fac_enc"):
+            b = x.get(cle) or {"ecart": 0, "lignes": []}
+            verifier("%s : les lignes refont l'ecart" % cle, abs(b["ecart"] - sum(m for _, m in b["lignes"])) < 0.01, b)
+        verifier("l'entree hors formation est nommee", x["enc_just"]["ecart"] == 25.99)
+        verifier("la somme recue sur une facture annulee est expliquee, avec son avoir",
+                 any(m == 975 and "AV1" in t and "remboursée" in t for t, m in x["just_fac"]["lignes"]), x["just_fac"])
+        verifier("les frais Stripe sont comptes en moins", any(m == -25 and "Stripe" in t for t, m in x["just_fac"]["lignes"]))
+        verifier("ecart justifie / factures encaissees = 975 - 25", x["just_fac"]["ecart"] == 950 and R["total_just"] - R["fac_enc"] == 950)
+        verifier("les paiements par carte sont regroupes sur une ligne",
+                 any(m == 1950 and "par carte" in t and "30/10/2026" in t for t, m in x["fac_enc"]["lignes"]), x["fac_enc"])
+        verifier("une facture non reglee dit sa session",
+                 any(m == 6000 and "pas encore réglée" in t and "Esthétique 360" in t for t, m in x["fac_enc"]["lignes"]))
+        C.FICHIER = f.name + ".absent"
+        verifier("sans registre, rien a expliquer", C.ecarts("essai") == {})
+    finally:
+        C.FICHIER = garde
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "comptabilite.html"), encoding="utf-8").read()
+    verifier("l'ecran affiche l'explication", "Pourquoi ces montants diffèrent" in src and "ecarts.get(cle)" in src)
+
+
 def main():
     print()
     print("  LES TESTS DE DFM")
@@ -3953,7 +4001,8 @@ def main():
                   tests_inscrite_a_la_main, tests_miroir_debloque,
                   tests_renvoi_apres_annulation, tests_mails_non_delivres,
                   tests_corriger_adresse, tests_listes_attente,
-                  tests_signature_apres_envoi, tests_periode_du_ca):
+                  tests_signature_apres_envoi, tests_periode_du_ca,
+                  tests_ecarts_comptabilite):
         try:
             essai()
         except Exception as e:

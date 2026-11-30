@@ -67,6 +67,26 @@ html[data-sombre] .cp-num{background:#1d2b55;color:#a9c0ff}
   </div>
 </header>
 
+{# POURQUOI LES TOTAUX DIFFERENT — 29/11/2026 (« il y a un delta dans encaissé,
+   facturé et rapprochées »). Chaque bloc refait son écart à l'euro près. #}
+{% if ecarts %}
+{% macro eur(v) %}{{ "{:,.2f}".format(v).replace(",", " ").replace(".", ",") }} €{% endmacro %}
+<section class="ap-carte" style="margin:16px 0">
+  <div class="ap-carte-t"><span><i class="ti ti-scale"></i> Pourquoi ces montants diffèrent</span></div>
+  <div class="cp-note" style="font-size:12.5px;color:var(--text)">
+  {% for cle, titre in [("enc_just", "De l'encaissé au justifié"), ("just_fac", "Du justifié aux factures encaissées"), ("fac_enc", "Du facturé aux factures encaissées")] %}
+    {% set b = ecarts.get(cle) %}
+    {% if b %}
+    <div style="margin:0 0 10px"><b>{{ titre }} : {{ eur(b.ecart) }}</b>
+      <ul style="margin:4px 0 0 18px;padding:0;color:var(--muted)">
+      {% for texte, m in b.lignes %}<li><span class="cp-m" style="color:var(--text)">{{ eur(m) }}</span> {{ texte }}</li>{% endfor %}
+      </ul></div>
+    {% endif %}
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 <section class="ap-carte cp-export" style="margin:16px 0">
   <div class="ap-carte-t"><span><i class="ti ti-file-zip"></i> Transmettre au comptable</span></div>
   <form method="get" action="/comptabilite/ventes.zip" class="cp-ex-f">

@@ -10713,6 +10713,7 @@ def page_comptabilite():
     except Exception:
         _rv = None
     return render_template("comptabilite.html", enc=enc, fac=fac, resume=_C.resume(org), nb_enc=ne, nb_fac=nf,
+                           ecarts=_C.ecarts(org),
                            ventes_resume=_rv,
                            filtres_enc=[[s, ne[s]] for s in _C.JUSTIFIE + _C.A_TRAITER_ENC if ne[s]],
                            filtres_fac=[[s, nf[s]] for s in _C.ENCAISSEE + _C.A_TRAITER_FAC + _C.CLASSEES if nf[s]],

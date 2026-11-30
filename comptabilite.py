@@ -82,6 +82,93 @@ def resume(organisme):
     }
 
 
+def ecarts(organisme):
+    """POURQUOI LES QUATRE TOTAUX DIFFERENT — 29/11/2026. Franck : « il y a un
+    delta dans encaissé, facturé et rapprochées ». Les quatre cases disent vrai
+    chacune, mais rien ne disait ce qui les sépare. On le dit, en euros :
+
+    - de l'encaissé au justifié : les entrées sans pièce ;
+    - du justifié aux factures encaissées : ce qui a été reçu sur une facture
+      annulée depuis (inscription annulée, somme remboursée), et les frais
+      Stripe — la banque reçoit le versement net, la facture porte le brut ;
+    - du facturé aux factures encaissées : les factures pas encore réglées,
+      rangées par raison.
+
+    Chaque ligne est (texte, montant) ; la somme de chaque bloc refait l'écart."""
+    d = donnees(organisme)
+    enc = d.get("encaissements") or []
+    fac = d.get("factures") or []
+    R = resume(organisme)
+    sortie = {}
+
+    sans = [e for e in enc if e["statut"] not in JUSTIFIE]
+    if sans:
+        sortie["enc_just"] = {"ecart": round(R["total_enc"] - R["total_just"], 2), "lignes": [
+            ("%d entrée%s sans pièce qui la justifie" % (len(sans), "s" if len(sans) > 1 else ""),
+             round(sum(e["montant"] for e in sans), 2))]}
+
+    lignes = []
+    annulees = [f for f in fac if f["statut"] == ANNULEE_AVOIR and f.get("encaissements")]
+    for f in annulees:
+        recu = sum(e["montant"] for e in enc if e["id"] in f["encaissements"] and e["statut"] in JUSTIFIE)
+        if recu:
+            # Le motif est celui de l'avoir : « Inscription annulée ; somme remboursée ».
+            av = next((a for a in fac if a["statut"] == AVOIR and f["numero"] in (a.get("note") or "")), None)
+            motif = ((av or {}).get("note") or "").split("—", 1)[-1].strip() if av else ""
+            lignes.append(("reçus de %s, dont la facture %s est annulée%s%s"
+                           % (f.get("client") or f.get("personne") or "?", f["numero"],
+                              (" par l'avoir " + av["numero"]) if av else " par avoir",
+                              (" — " + motif[:1].lower() + motif[1:]) if motif else ""),
+                           round(recu, 2)))
+    carte = sum(f["montant"] for f in fac if f["statut"] == "Encaissée (carte)")
+    verse = sum(e["montant"] for e in enc if e["statut"] == "Justifié (versement Stripe détaillé)")
+    if carte or verse:
+        lignes.append(("frais retenus par Stripe sur les paiements par carte (la banque reçoit moins que la facture)",
+                       round(verse - carte, 2)))
+    total = round(R["total_just"] - R["fac_enc"], 2)
+    reste = round(total - sum(m for _, m in lignes), 2)
+    if abs(reste) >= 0.01:
+        lignes.append(("autre écart, à examiner", reste))
+    if abs(total) >= 0.01:
+        sortie["just_fac"] = {"ecart": total, "lignes": lignes}
+
+    lignes = []
+    groupes = {}
+    rel = str(d.get("releves_jusquau") or "")
+    rel = ("%s/%s/%s" % (rel[8:10], rel[5:7], rel[:4])) if len(rel) >= 10 else "dernier relevé"
+    for f in fac:
+        if f["statut"] in ENCAISSEE or f["statut"] in CLASSEES:
+            continue
+        # Payees par carte, versement pas encore sur un releve : une seule
+        # ligne, la raison est la meme quelle que soit la session.
+        if f["statut"].startswith("Payée par carte"):
+            cle = ("carte", "")
+        else:
+            cle = (f["statut"], f.get("session_libelle") or f.get("session") or "")
+        g = groupes.setdefault(cle, [0, 0.0])
+        g[0] += 1
+        g[1] += f["montant"]
+    for (statut, sess), (n, m) in sorted(groupes.items(), key=lambda x: -x[1][1]):
+        s = "s" if n > 1 else ""
+        if statut == "carte":
+            texte = ("%d facture%s payée%s par carte : l'argent arrive par Stripe et n'est pas encore sur un "
+                     "relevé (relevés jusqu'au %s)" % (n, s, s, rel))
+        elif statut == "Non encaissée":
+            texte = "%d facture%s pas encore réglée%s%s" % (n, s, s, (" — " + sess) if sess else "")
+        else:
+            texte = "%d facture%s « %s »%s" % (n, s, statut, (" — " + sess) if sess else "")
+        lignes.append((texte, round(m, 2)))
+    total = round(R["total_fac"] - R["fac_enc"], 2)
+    # Une facture annulee par avoir et son avoir s'annulent dans le facture ;
+    # ce qui avait ete recu dessus, lui, n'est plus dans les factures encaissees.
+    reste = round(total - sum(m for _, m in lignes), 2)
+    if abs(reste) >= 0.01:
+        lignes.append(("factures annulées par avoir, déduites par leur avoir", reste))
+    if abs(total) >= 0.01:
+        sortie["fac_enc"] = {"ecart": total, "lignes": lignes}
+    return sortie
+
+
 def _e(x):
     return ("%.2f" % float(x or 0)).replace(".", ",")
 
