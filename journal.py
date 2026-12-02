@@ -548,6 +548,9 @@ PHRASES = {
     "Adresse corrigée": "Adresse mail de {p} corrigée · {f} — {d}",
     "Demande de liste d'attente": "{p} souhaite être prévenu·e de la prochaine session — {d}",
     "Liste d'attente prévenue": "Liste d'attente prévenue de l'ouverture · {f} — {d}",
+    # UNE AUTRE DATE PROPOSEE — 02/12/2026 : la file d'attente d'une session
+    # complete recoit la session suivante de la meme formation.
+    "Autre session proposée": "Une autre session a été proposée à {p} · {f} — {d}",
     "Liste d'attente modifiée": "Liste d'attente : {p} — {d}",
     "Formulaire renvoyé avec un code promo": "{p} a renvoyé le formulaire de {f} avec un code promo non appliqué — {d}",
     "Fiches apprenant fusionnées": "Fiches de {p} fusionnées — {d}",
@@ -643,6 +646,7 @@ STYLES = {
     "Adresse corrigée": ("ti-mail", "#4f7ef8", "#eef3fe", "inscriptions"),
     "Demande de liste d'attente": ("ti-hourglass", "#d4890a", "#fdf3e3", "inscriptions"),
     "Liste d'attente prévenue": ("ti-bell-ringing", "#0f9e6a", "#e9f7f0", "mails"),
+    "Autre session proposée": ("ti-calendar-plus", "#0f9e6a", "#e9f7f0", "mails"),
     "Liste d'attente modifiée": ("ti-hourglass", "#6b7280", "#f1f2f6", "inscriptions"),
     "Formulaire renvoyé avec un code promo": ("ti-discount", "#d4890a", "#fdf0dc", "inscriptions"),
     "Fiches apprenant fusionnées": ("ti-git-merge", "#6b7280", "#f1f2f6", "administration"),
