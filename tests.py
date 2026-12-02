@@ -3981,6 +3981,32 @@ def tests_ecarts_comptabilite():
     verifier("l'ecran affiche l'explication", "Pourquoi ces montants diffèrent" in src and "ecarts.get(cle)" in src)
 
 
+def tests_traitement_serveur_seulement():
+    """LE TRAITEMENT REFUSE DE TOURNER HORS DU SERVEUR — 02/12/2026. Le passage
+    de 8 h 30 du Mac, reste branche, a renvoye des accuses de reception et des
+    alertes fausses a partir d'une copie perimee."""
+    print("\n  LE TRAITEMENT NE TOURNE QUE SUR LE SERVEUR")
+    import shutil
+    import subprocess
+    import tempfile
+    racine = os.path.dirname(os.path.abspath(__file__))
+    env = {k: v for k, v in os.environ.items() if k not in ("DFM_PROXY", "DFM_SUR_LE_MAC")}
+    # UNE COPIE SEULE DANS UN DOSSIER VIDE : si la garde cedait un jour, le
+    # traitement n'y trouverait aucune de ses etapes, et rien ne partirait.
+    vide = tempfile.mkdtemp()
+    try:
+        shutil.copy(os.path.join(racine, "dfm.py"), vide)
+        r = subprocess.run([sys.executable, os.path.join(vide, "dfm.py")], cwd=vide, env=env,
+                           capture_output=True, text=True, timeout=60)
+    finally:
+        shutil.rmtree(vide, ignore_errors=True)
+    verifier("hors du serveur, dfm.py s'arrete sans rien faire",
+             r.returncode == 1 and "ne tourne que sur le serveur" in r.stdout and "SESSION" not in r.stdout,
+             (r.returncode, r.stdout[-300:], r.stderr[-300:]))
+    src = open(os.path.join(racine, "dfm.py"), encoding="utf-8").read()
+    verifier("la garde passe avant toute etape", src.index("DFM_SUR_LE_MAC") < src.index("VERROU = "))
+
+
 def main():
     print()
     print("  LES TESTS DE DFM")
@@ -4002,7 +4028,7 @@ def main():
                   tests_renvoi_apres_annulation, tests_mails_non_delivres,
                   tests_corriger_adresse, tests_listes_attente,
                   tests_signature_apres_envoi, tests_periode_du_ca,
-                  tests_ecarts_comptabilite):
+                  tests_ecarts_comptabilite, tests_traitement_serveur_seulement):
         try:
             essai()
         except Exception as e:

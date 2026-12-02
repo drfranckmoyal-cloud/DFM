@@ -24,6 +24,27 @@ if __name__ != "__main__":
         "tout le traitement — conventions, factures, rappels, attestations. "
         "Lancez-le par « python3 dfm.py », ou lisez ETAPES dans le fichier.")
 
+# LE TRAITEMENT NE TOURNE QUE SUR LE SERVEUR — garde posee le 02/12/2026.
+#
+# Depuis le 20/08/2026, DFM vit sur le serveur ; le Mac n'en garde qu'une
+# copie, remise a jour de temps en temps. Mais l'ancien passage de 8 h 30 du
+# Mac (agent com.dfm.pipeline-quotidien) etait reste branche. Il echouait en
+# silence depuis des semaines — iCloud avait retire les fichiers de Python —,
+# puis s'est remis a marcher le 29/11 quand ces fichiers sont revenus. Il a
+# alors traite, a partir d'une COPIE PERIMEE, de vraies inscriptions : cinq
+# praticiens ont recu leur accuse de reception une seconde fois, et Franck des
+# alertes « inscriptions sans fiche » pour des personnes bien inscrites.
+#
+# L'agent est desactive. Cette garde ferme la porte pour de bon : hors du
+# serveur (DFM_PROXY=1, pose par le service), le traitement refuse de partir.
+# Pour un essai voulu sur le Mac : DFM_SUR_LE_MAC=1 python3 dfm.py
+if (os.environ.get("DFM_PROXY") or "").strip().lower() not in ("1", "oui", "true") \
+        and (os.environ.get("DFM_SUR_LE_MAC") or "").strip() != "1":
+    print("dfm.py ne tourne que sur le serveur en ligne : ici, c'est une copie, et un "
+          "traitement enverrait de vrais courriers a partir de donnees perimees.\n"
+          "Rien n'a ete fait. Pour un essai voulu sur cette machine : DFM_SUR_LE_MAC=1 python3 dfm.py")
+    sys.exit(1)
+
 # --------------------------------------------------------------------------
 # UN SEUL PIPELINE A LA FOIS
 #
