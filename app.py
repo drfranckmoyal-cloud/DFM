@@ -158,8 +158,11 @@ def commun():
         # rapprochement bancaire charge.
         "compta_ok": _compta_ok(),
         # Les personnes qui attendent l'ouverture d'une formation : le chiffre
-        # du menu, lu dans attente.json, sans reseau.
+        # du menu, lu dans attente.json, sans reseau. Depuis le 05/12/2026, il
+        # compte aussi les files d'attente des sessions completes (demandes.py).
         "nb_attente": _nb_attente(),
+        # Les demandes qui attendent un geste, toutes sessions confondues.
+        "nb_demandes": _nb_demandes(),
     }
 def _ouvertures_attente():
     try:
@@ -170,9 +173,22 @@ def _ouvertures_attente():
     except Exception:
         return []
 def _nb_attente():
+    n = 0
     try:
         import attente
-        return attente.compter()
+        n += attente.compter()
+    except Exception:
+        pass
+    try:
+        import demandes
+        n += demandes.compter()[1]
+    except Exception:
+        pass
+    return n
+def _nb_demandes():
+    try:
+        import demandes
+        return demandes.compter()[0]
     except Exception:
         return 0
 def _compta_ok():
@@ -350,10 +366,29 @@ def page_listes_attente():
         lien = base + "/attente.html?of=" + org + "&f=" if base else ""
     except Exception:
         pass
+    # LES FILES D'ATTENTE DES SESSIONS COMPLETES — 05/12/2026 : « montre la liste
+    # d'attente pour toutes les formations, pas juste Esthetique 360 ».
+    try:
+        import demandes
+        files = demandes.lire(org)["files"]
+    except Exception:
+        files = []
     return render_template("listes_attente.html", listes=listes, souci=souci, lien=lien,
+                           files=files,
                            formations=[(c, attente.nom_formation(c)) for c in FORMATIONS],
                            envoyes=request.args.get("envoyes"), echecs=request.args.get("echecs"),
                            fait=request.args.get("fait") or "")
+@app.route("/demandes")
+def page_demandes():
+    """Les demandes en attente d'un geste, sur toutes les sessions de l'organisme
+    actif (05/12/2026). Lecture seule : les gestes restent sur la fiche de session."""
+    import demandes
+    try:
+        d = demandes.lire(_attente_org())
+        souci = ""
+    except Exception as e:
+        d, souci = {"familles": [], "files": [], "total_demandes": 0, "total_files": 0}, str(e)[:200]
+    return render_template("demandes.html", d=d, souci=souci)
 @app.route("/listes-attente/apercu")
 def apercu_liste_attente():
     """Avant d'annoncer une session : le mail tel qu'il part, et à qui."""

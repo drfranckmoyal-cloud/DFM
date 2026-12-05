@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block titre %}Demandes en attente{% endblock %}
+{% block entete %}Demandes en attente{% endblock %}
+{% block sous_entete %}Toutes les demandes qui attendent un geste, sur toutes les formations{% endblock %}
+{% block actions %}
+<a class="btn btn-ghost" href="/"><i class="ti ti-arrow-left"></i>Accueil</a>
+<a class="btn btn-secondary" href="/listes-attente"><i class="ti ti-hourglass"></i>Listes d'attente{% if d.total_files %} · {{ d.total_files }}{% endif %}</a>
+{% endblock %}
+{% block corps %}
+<style>
+.dm-chapeau{display:flex;gap:11px;align-items:flex-start;background:var(--bg2);border:1px solid var(--border);
+  border-radius:11px;padding:12px 15px;font-size:12.5px;line-height:1.6;color:var(--muted);margin-bottom:16px}
+.dm-ko{background:#fdeaea;border:1px solid #f2cccc;color:#a33333;border-radius:10px;padding:11px 14px;font-size:13px;margin-bottom:14px}
+.dm-resume{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.dm-pastille{display:flex;align-items:center;gap:9px;background:var(--carte);border:1px solid var(--border);
+  border-radius:11px;padding:10px 14px;font-size:12.5px;text-decoration:none;color:var(--text)}
+.dm-pastille b{font-size:20px;font-weight:650;line-height:1}
+.dm-pastille.vide{opacity:.55}
+.dm-bloc{background:var(--carte);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:18px}
+.dm-tete{padding:13px 16px;border-bottom:1px solid var(--border)}
+.dm-titre{font-size:14.5px;font-weight:650}
+.dm-titre span{color:var(--muted);font-weight:400}
+.dm-aide{font-size:11.5px;color:var(--muted);margin-top:3px}
+.dm-scroll{overflow-x:auto}
+.dm-t{width:100%;border-collapse:collapse;font-size:12.5px}
+.dm-t th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);
+  font-weight:600;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
+.dm-t td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top;line-height:1.45}
+.dm-t tr:last-child td{border-bottom:none}
+.dm-qui{font-weight:600}
+.dm-gris{font-size:11.5px;color:var(--muted)}
+.dm-session{display:inline-block;font-size:11.5px;border:1px solid var(--border);background:var(--bg2);
+  border-radius:20px;padding:2px 9px;text-decoration:none;color:var(--text);white-space:nowrap}
+.dm-session:hover{border-color:var(--muted)}
+.dm-vide{padding:16px;text-align:center;color:var(--muted);font-size:12.5px}
+.dm-b{border:1px solid var(--border);background:var(--carte);color:var(--text);border-radius:7px;
+  padding:4px 9px;font-size:11.5px;text-decoration:none;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+</style>
+
+<div class="dm-chapeau">
+  <i class="ti ti-info-circle" style="font-size:16px;flex:none"></i>
+  <span>Cette page rassemble ce que chaque fiche de session garde dans son onglet « Demandes &amp; annulations »,
+  pour toutes les sessions à venir de l'organisme actif. Elle ne fait que montrer : pour répondre, valider ou
+  faire monter quelqu'un, ouvrez sa session d'un clic. Les personnes en file d'attente d'une session complète
+  sont dans <a href="/listes-attente">Listes d'attente</a>.</span>
+</div>
+
+{% if souci %}<div class="dm-ko">Les demandes n'ont pas pu être lues : {{ souci }}</div>{% endif %}
+
+<div class="dm-resume">
+  {% for f in d.familles %}
+  <a class="dm-pastille {{ 'vide' if not f.personnes }}" href="#{{ f.cle }}"><b>{{ f.personnes|length }}</b>{{ f.titre }}</a>
+  {% endfor %}
+  <a class="dm-pastille {{ 'vide' if not d.total_files }}" href="/listes-attente"><b>{{ d.total_files }}</b>En file d'attente</a>
+</div>
+
+{% for f in d.familles %}
+<div class="dm-bloc" id="{{ f.cle }}">
+  <div class="dm-tete">
+    <div class="dm-titre">{{ f.titre }} <span>· {{ f.personnes|length }}</span></div>
+    <div class="dm-aide">{{ f.aide }}</div>
+  </div>
+  {% if f.personnes %}
+  <div class="dm-scroll">
+  <table class="dm-t">
+    <tr><th>Reçue le</th><th>Personne</th><th>Contact</th><th>Formation</th>
+      <th>{% if f.cle == 'annulations' %}Motif{% else %}Exercice{% endif %}</th><th></th></tr>
+    {% for p in f.personnes %}
+    <tr>
+      <td style="white-space:nowrap">{{ p.recue_le or '—' }}</td>
+      <td><div class="dm-qui">{{ p.prenom }} {{ p.nom }}</div>
+        {% if p.connu_par and f.cle != 'annulations' %}<div class="dm-gris">{{ p.connu_par }}</div>{% endif %}</td>
+      <td><a href="mailto:{{ p.mail }}">{{ p.mail }}</a>{% if p.telephone %}<br>{{ p.telephone }}{% endif %}</td>
+      <td><a class="dm-session" href="/session/{{ p.code }}" title="Ouvrir la session">{{ p.titre }}</a>
+        <div class="dm-gris">{{ p.dates }}</div></td>
+      <td>{% if f.cle == 'annulations' %}{{ p.motif or '—' }}{% else %}{{ p.fonction or '—' }}{% if p.ville %}<div class="dm-gris">{{ p.ville }}</div>{% endif %}{% endif %}</td>
+      <td style="white-space:nowrap">
+        <a class="dm-b" href="/session/{{ p.code }}" title="Traiter la demande sur la fiche de la session"><i class="ti ti-arrow-right"></i>Ouvrir</a>
+        <a class="dm-b" href="/apprenant/{{ p.mail }}" title="Fiche de cette personne"><i class="ti ti-user-circle"></i></a>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  </div>
+  {% else %}
+  <div class="dm-vide"><i class="ti ti-mood-smile"></i> Aucune demande</div>
+  {% endif %}
+</div>
+{% endfor %}
+{% endblock %}

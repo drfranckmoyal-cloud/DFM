@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block titre %}Listes d'attente{% endblock %}
 {% block entete %}Listes d'attente{% endblock %}
-{% block sous_entete %}Qui souhaite être prévenu·e de la prochaine session d'une formation{% endblock %}
+{% block sous_entete %}Les files d'attente des sessions complètes, et qui souhaite être prévenu·e de la prochaine session{% endblock %}
 {% block actions %}
 <a class="btn btn-ghost" href="/"><i class="ti ti-arrow-left"></i>Accueil</a>
 <a class="btn btn-secondary" href="#ajouter"><i class="ti ti-user-plus"></i>Ajouter quelqu'un</a>
@@ -48,15 +48,11 @@
 .la-form label{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:600;margin-bottom:4px}
 .la-form input,.la-form select{width:100%}
 .la-scroll{overflow-x:auto}
+.la-h2{font-size:15px;font-weight:650;margin:22px 0 4px}
+.la-h2 span{color:var(--muted);font-weight:400}
+.la-aide{font-size:12px;color:var(--muted);margin-bottom:10px}
 </style>
 
-<div class="la-chapeau">
-  <i class="ti ti-info-circle" style="font-size:16px;flex:none"></i>
-  <span>Quand aucune session d'une formation n'est ouverte, le site propose « Je souhaite être recontacté·e
-  à la prochaine ouverture de session ». Les demandes arrivent ici dans les dix minutes, et l'adresse de contact
-  de l'organisme reçoit un mail à chacune. Dès qu'une session de la formation ouvre ses inscriptions, DFM vous
-  propose de prévenir tout le monde : vous relisez le mail, puis vous cliquez. Rien ne part sans vous.</span>
-</div>
 
 {% if envoyes is not none %}
   {% if (envoyes|int) > 0 %}<div class="la-ok"><i class="ti ti-circle-check"></i> {{ envoyes }} personne{{ 's' if (envoyes|int) > 1 }} prévenue{{ 's' if (envoyes|int) > 1 }} de l'ouverture.</div>{% endif %}
@@ -70,6 +66,48 @@
 {% if fait == 'refus' %}<div class="la-ko">Ajout impossible : choisissez la formation et donnez une adresse mail valide.</div>{% endif %}
 {% if souci %}<div class="la-ko">Les listes n'ont pas pu être lues : {{ souci }}</div>{% endif %}
 
+<h2 class="la-h2" id="files">Sessions complètes : files d'attente{% if files %} <span>· {{ files|map(attribute='personnes')|map('length')|sum }}</span>{% endif %}</h2>
+<div class="la-aide">Ces personnes ont demandé une place dans une session déjà pleine, dans l'ordre de leur arrivée.
+  Si une place se libère, c'est à la première qu'on la propose. Pour la faire monter, ouvrez la session.</div>
+{% for f in files %}
+<div class="la-bloc">
+  <div class="la-tete">
+    <span class="la-point" style="background:#e0a23a"></span>
+    <a class="la-nom" href="/session/{{ f.code }}" style="color:inherit;text-decoration:none">{{ f.titre }}</a>
+    <span class="la-ed">{{ f.dates }}</span>
+    <span class="la-chiffres">
+      <span class="la-c attente">{{ f.personnes|length }} en file d'attente</span>
+      {% if f.places_max %}<span class="la-c">{{ f.places_max }} places, complète</span>{% endif %}
+    </span>
+  </div>
+  <div class="la-scroll">
+  <table class="la-t">
+    <tr><th>#</th><th>Personne</th><th>Contact</th><th>Exercice</th><th>En file depuis</th><th></th></tr>
+    {% for x in f.personnes %}
+    <tr>
+      <td>{{ x.rang }}</td>
+      <td><div class="la-qui">{{ x.prenom }} {{ x.nom }}</div>{% if x.connu_par %}<div class="la-msg">{{ x.connu_par }}</div>{% endif %}</td>
+      <td><a href="mailto:{{ x.mail }}">{{ x.mail }}</a>{% if x.telephone %}<br>{{ x.telephone }}{% endif %}</td>
+      <td>{{ x.fonction or '—' }}{% if x.ville %}<br><span style="color:var(--muted)">{{ x.ville }}</span>{% endif %}</td>
+      <td style="white-space:nowrap">{{ x.recue_le or '—' }}</td>
+      <td><a class="la-b" href="/session/{{ f.code }}" title="Ouvrir la session pour faire monter cette personne" style="text-decoration:none"><i class="ti ti-arrow-right"></i></a></td>
+    </tr>
+    {% endfor %}
+  </table>
+  </div>
+</div>
+{% else %}
+<div class="la-bloc"><div class="la-rien" style="border-bottom:none">Aucune session complète n'a de file d'attente.</div></div>
+{% endfor %}
+
+<h2 class="la-h2" id="ouvertures">En attente d'une prochaine session</h2>
+<div class="la-chapeau">
+  <i class="ti ti-info-circle" style="font-size:16px;flex:none"></i>
+  <span>Quand aucune session d'une formation n'est ouverte, le site propose « Je souhaite être recontacté·e
+  à la prochaine ouverture de session ». Les demandes arrivent ici dans les dix minutes, et l'adresse de contact
+  de l'organisme reçoit un mail à chacune. Dès qu'une session de la formation ouvre ses inscriptions, DFM vous
+  propose de prévenir tout le monde : vous relisez le mail, puis vous cliquez. Rien ne part sans vous.</span>
+</div>
 {% for g in listes %}
 <div class="la-bloc">
   <div class="la-tete">

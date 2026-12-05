@@ -3933,6 +3933,92 @@ def tests_periode_du_ca():
     verifier("l'annee se compte a la date du versement, pas a celle de la formation",
              '_date_versement(v.get("le"))' in src and "d.year == annee_en_cours" in src)
 
+def tests_demandes_toutes_formations():
+    """DEMANDES ET FILES D'ATTENTE, TOUTES FORMATIONS — 05/12/2026. Franck : « fais
+    un onglet Demandes en attente qui liste toutes les demandes sur toutes les
+    formations » et « dans Liste d'attente, montre la liste d'attente pour toutes
+    les formations, pas juste Esthetique 360 ». Voir demandes.py."""
+    print("\n  DEMANDES EN ATTENTE ET FILES D'ATTENTE, TOUTES FORMATIONS")
+    import demandes, sessions as _s, suivi as SV
+
+    class L(dict):
+        def __missing__(self, k):
+            return ""
+    fiches = {
+        "a-venir": {"code": "a-venir", "titre_complet": "Usures", "date_texte": "3 et 4 juin 2027",
+                    "date_debut": "2099-06-03", "date_fin": "2099-06-04", "places_max": 14},
+        "autre": {"code": "autre", "titre_complet": "Masterclass", "date_texte": "1er et 2 avril",
+                  "date_debut": "2099-04-01", "date_fin": "2099-04-02"},
+        "passee": {"code": "passee", "titre_complet": "Ancienne", "date_texte": "hier",
+                   "date_debut": "2000-01-01", "date_fin": "2000-01-02"},
+    }
+    lignes = {
+        "a-venir": [L(nom="B", prenom="Bea", mail="b@x", demande="Je confirme", horodateur="02/11/2026 10:00",
+                      file_attente_le="02/11/2026 10:05"),
+                    L(nom="A", prenom="Ana", mail="a@x", demande="Je confirme", horodateur="01/11/2026 10:00",
+                      file_attente_le="01/11/2026 10:05"),
+                    L(nom="R", prenom="Rita", mail="r@x", demande="Je souhaite être recontacté(e)",
+                      horodateur="03/11/2026 09:00"),
+                    L(nom="I", prenom="Ines", mail="i@x", demande="Je confirme", mail1_envoye_le="x")],
+        "autre": [L(nom="Z", prenom="Zoe", mail="z@x", demande="Je confirme", mail1_envoye_le="x",
+                    annulation_demandee_le="04/11/2026 08:00", motif_annulation="empêchée"),
+                  L(nom="V", prenom="Val", mail="v@x", demande="Je confirme", horodateur="05/11/2026 08:00",
+                    a_valider_le="05/11/2026 08:01")],
+        "passee": [L(nom="P", prenom="Paul", mail="p@x", demande="Je souhaite être recontacté(e)")],
+    }
+    gardes = (_s.visibles, _s.session, SV.lire_lignes_de, SV._mode_de)
+    try:
+        _s.visibles = lambda profil=None: ["a-venir", "autre", "passee"]
+        _s.session = lambda c: fiches[c]
+        SV.lire_lignes_de = lambda c: lignes[c]
+        SV._mode_de = lambda l, c=None: "individuel"
+        d = demandes.lire("org-essai")
+        fam = {f["cle"]: f["personnes"] for f in d["familles"]}
+        verifier("les demandes de renseignements de toutes les sessions",
+                 [p["nom"] for p in fam["renseignements"]] == ["R"], fam["renseignements"])
+        verifier("une session terminee n'attend plus rien",
+                 all(p["code"] != "passee" for f in d["familles"] for p in f["personnes"]))
+        verifier("les demandes d'annulation, avec leur motif",
+                 [(p["nom"], p["motif"], p["recue_le"]) for p in fam["annulations"]] == [("Z", "empêchée", "04/11/2026")],
+                 fam["annulations"])
+        verifier("les demandes a valider", [p["nom"] for p in fam["a_valider"]] == ["V"])
+        verifier("un inscrit ordinaire n'est pas une demande", d["total_demandes"] == 3, d["total_demandes"])
+        verifier("la file d'attente d'une session complete, dans l'ordre d'arrivee",
+                 [(f["code"], [(p["rang"], p["nom"]) for p in f["personnes"]]) for f in d["files"]]
+                 == [("a-venir", [(1, "A"), (2, "B")])], d["files"])
+        demandes._CACHE.clear()
+        verifier("les chiffres du menu", demandes.compter("org-essai") == (3, 2))
+    finally:
+        _s.visibles, _s.session, SV.lire_lignes_de, SV._mode_de = gardes
+        demandes._CACHE.clear()
+
+    import app as A
+    import acces
+    garde_a, garde_lire = acces.protege, demandes.lire
+    try:
+        acces.protege = lambda *a, **k: False
+        demandes.lire = lambda org=None: {
+            "familles": [{"cle": "renseignements", "titre": "Demandes de renseignements", "aide": "",
+                          "personnes": [{"code": "a-venir", "titre": "Usures", "dates": "juin", "prenom": "Rita",
+                                         "nom": "R", "mail": "r@x", "telephone": "", "ville": "", "fonction": "",
+                                         "connu_par": "", "motif": "", "recue_le": "03/11/2026"}]}],
+            "files": [{"code": "a-venir", "titre": "Usures", "dates": "juin", "debut": "", "places_max": 14,
+                       "personnes": [{"rang": 1, "prenom": "Ana", "nom": "A", "mail": "a@x", "telephone": "",
+                                      "ville": "", "fonction": "", "connu_par": "", "recue_le": "01/11/2026"}]}],
+            "total_demandes": 1, "total_files": 1}
+        html = A.app.test_client().get("/demandes").get_data(as_text=True)
+        verifier("la page des demandes s'affiche et mene a la session",
+                 "Demandes de renseignements" in html and "Rita R" in html and 'href="/session/a-venir"' in html)
+        verifier("le menu porte l'entree « Demandes en attente »", 'href="/demandes"' in html)
+        html = A.app.test_client().get("/listes-attente").get_data(as_text=True)
+        verifier("les listes d'attente montrent la file des sessions completes",
+                 "Sessions complètes : files d'attente" in html and "Ana A" in html
+                 and "En attente d'une prochaine session" in html)
+    finally:
+        acces.protege, demandes.lire = garde_a, garde_lire
+        demandes._CACHE.clear()
+
+
 def tests_ecarts_comptabilite():
     """LES ECARTS DE L'ECRAN COMPTABILITE SE REFONT A L'EURO PRES — 29/11/2026.
     Franck : « il y a un delta dans encaissé, facturé et rapprochées »."""
@@ -4028,7 +4114,8 @@ def main():
                   tests_renvoi_apres_annulation, tests_mails_non_delivres,
                   tests_corriger_adresse, tests_listes_attente,
                   tests_signature_apres_envoi, tests_periode_du_ca,
-                  tests_ecarts_comptabilite, tests_traitement_serveur_seulement):
+                  tests_ecarts_comptabilite, tests_traitement_serveur_seulement,
+                  tests_demandes_toutes_formations):
         try:
             essai()
         except Exception as e:
