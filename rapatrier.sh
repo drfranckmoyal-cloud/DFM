@@ -7,7 +7,7 @@
 # sauvegarde quotidienne vit sur la machine qu'elle protege.
 #
 # CE QUI NE REMONTE PAS. Les secrets (acces.json, scellement.json, smtp.json,
-# token.json, credentials.json, config.py) restent ou ils sont. acces.json
+# token.json, credentials.json, config.py, stripe_cle.json) restent ou ils sont. acces.json
 # surtout : le rapatrier imposerait au DFM local un mot de passe qui n'a aucune
 # raison d'y etre.
 #
@@ -26,6 +26,7 @@ cd "$(dirname "$0")" || exit 1
 REGLES=(
   --exclude=acces.json --exclude=credentials.json --exclude=scellement.json
   --exclude=smtp.json --exclude=token.json --exclude=config.py
+  --exclude=stripe_cle.json
   --exclude=stockage_externe.json
   --exclude=*.verrou --exclude=dfm.db --exclude=dfm.db-wal --exclude=dfm.db-shm
   --include=documents/ --include=documents/**

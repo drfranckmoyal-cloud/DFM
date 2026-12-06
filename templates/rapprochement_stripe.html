@@ -1,0 +1,344 @@
+{% extends "base.html" %}
+{% block titre %}Rapprochement Stripe{% endblock %}
+{% block entete %}Rapprochement Stripe{% endblock %}
+{% block sous_entete %}Les paiements par carte reçus dans Stripe, comparés à ce que DFM a noté{% endblock %}
+{% block actions %}
+<a class="btn btn-ghost" href="/"><i class="ti ti-arrow-left"></i>Accueil</a>
+{% if cle %}<button class="btn btn-primary" id="rs_relire" onclick="rsRelever(this)"><i class="ti ti-refresh"></i>Relire Stripe maintenant</button>{% endif %}
+<a class="btn btn-secondary" href="{{ tableau }}payments" target="_blank" rel="noopener"><i class="ti ti-external-link"></i>Ouvrir Stripe</a>
+{% endblock %}
+{% block corps %}
+<style>
+.rs-chapeau{display:flex;gap:11px;align-items:flex-start;background:var(--bg2);border:1px solid var(--border);
+  border-radius:11px;padding:12px 15px;font-size:12.5px;line-height:1.6;color:var(--muted);margin-bottom:16px}
+.rs-ko{background:#fdeaea;border:1px solid #f2cccc;color:#a33333;border-radius:10px;padding:11px 14px;font-size:13px;margin-bottom:14px}
+.rs-ok{background:#e8f6ee;border:1px solid #c4e6d1;color:#1d6b40;border-radius:10px;padding:12px 15px;font-size:13.5px;
+  margin-bottom:16px;display:flex;gap:9px;align-items:center}
+.rs-cle{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:14px}
+.rs-cle b{color:var(--text);font-weight:600}
+.rs-cle form{display:inline}
+.rs-lien{background:none;border:none;padding:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:12px}
+.rs-resume{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.rs-pastille{display:flex;align-items:center;gap:9px;background:var(--carte);border:1px solid var(--border);
+  border-radius:11px;padding:10px 14px;font-size:12.5px;text-decoration:none;color:var(--text)}
+.rs-pastille b{font-size:20px;font-weight:650;line-height:1}
+.rs-pastille.vide{opacity:.55}
+.rs-pastille.alerte{border-color:#f0c36d;background:#fff8e8}
+.rs-bloc{background:var(--carte);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:18px}
+.rs-tete{padding:13px 16px;border-bottom:1px solid var(--border)}
+.rs-titre{font-size:14.5px;font-weight:650}
+.rs-titre span{color:var(--muted);font-weight:400}
+.rs-aide{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.5}
+.rs-scroll{overflow-x:auto}
+.rs-t{width:100%;border-collapse:collapse;font-size:12.5px}
+.rs-t th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);
+  font-weight:600;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
+.rs-t td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top;line-height:1.45}
+.rs-t tr:last-child td{border-bottom:none}
+.rs-qui{font-weight:600}
+.rs-gris{font-size:11.5px;color:var(--muted)}
+.rs-num{white-space:nowrap;text-align:right}
+.rs-rouge{color:#b3261e;font-weight:600}
+.rs-session{display:inline-block;font-size:11.5px;border:1px solid var(--border);background:var(--bg2);
+  border-radius:20px;padding:2px 9px;text-decoration:none;color:var(--text);white-space:nowrap}
+.rs-b{border:1px solid var(--border);background:var(--carte);color:var(--text);border-radius:7px;
+  padding:5px 10px;font-size:11.5px;text-decoration:none;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+.rs-b.fort{background:var(--accent);border-color:var(--accent);color:#fff}
+.rs-etapes{margin:0;padding:14px 16px 4px 34px;font-size:13px;line-height:1.7}
+.rs-etapes li{margin-bottom:6px}
+.rs-saisie{display:flex;gap:8px;padding:8px 16px 16px;flex-wrap:wrap}
+.rs-saisie input{flex:1;min-width:260px;border:1px solid var(--border2);border-radius:8px;padding:8px 11px;
+  font-size:13px;background:var(--carte);color:var(--text);font-family:ui-monospace,monospace}
+.rs-details summary{cursor:pointer;padding:13px 16px;font-size:14px;font-weight:650;list-style:none}
+.rs-details summary::-webkit-details-marker{display:none}
+.rs-details summary span{color:var(--muted);font-weight:400}
+html[data-sombre] .rs-ok{background:#12301f;border-color:#1f4d33;color:#9fe0b8}
+html[data-sombre] .rs-pastille.alerte{background:#33290f;border-color:#6b5420}
+html[data-sombre] .rs-ko{background:#3a1515;border-color:#5c2424;color:#f3b0b0}
+</style>
+
+<div class="rs-chapeau">
+  <i class="ti ti-info-circle" style="font-size:16px;flex:none"></i>
+  <span><b>Stripe dit ce qui a été payé, DFM dit ce qui était dû.</b> Cette page relit les paiements par carte
+  reçus dans Stripe et les retrouve, un par un, chez les inscrits de vos sessions. Elle ne touche jamais à
+  l'argent : la clé posée ici ne permet que de lire, ni payer, ni rembourser. Le seul geste proposé, « Noter
+  ce paiement », est le même que l'enregistrement d'un règlement sur la fiche de session.</span>
+</div>
+
+{% if souci %}<div class="rs-ko">Le rapprochement n'a pas pu se faire : {{ souci }}</div>{% endif %}
+
+{% if cle %}
+<div class="rs-cle">
+  <span><i class="ti ti-plug-connected" style="color:#1d6b40"></i> <b>Stripe branché en lecture seule</b></span>
+  <span>clé {{ cle.masque }}{% if cle.pose_le %} · posée le {{ cle.pose_le }}{% endif %}{% if cle.essai %} · <b>clé d'essai</b>{% endif %}</span>
+  <form method="post" action="/rapprochement-stripe/cle/retirer"
+        onsubmit="return confirm('Débrancher Stripe ? DFM ne pourra plus relire les paiements tant qu\'une clé n\'est pas reposée.')">
+    <button class="rs-lien" type="submit">Débrancher</button></form>
+</div>
+{% else %}
+<div class="rs-bloc" id="brancher">
+  <div class="rs-tete">
+    <div class="rs-titre"><i class="ti ti-plug"></i> Brancher Stripe <span>· une seule fois</span></div>
+    <div class="rs-aide">Pour que DFM relise lui-même les paiements, il lui faut une clé Stripe <b>en lecture seule</b>.
+    Elle se crée en deux minutes dans votre compte Stripe.</div>
+  </div>
+  <ol class="rs-etapes">
+    <li>Ouvrez <a href="{{ tableau }}apikeys" target="_blank" rel="noopener">Stripe → Développeurs → Clés API</a>.</li>
+    <li>Cliquez sur <b>« Créer une clé restreinte »</b> et appelez-la <b>DFM</b>.</li>
+    <li>Mettez <b>« Lecture »</b> sur ces lignes : <b>Checkout Sessions</b>, <b>Payment Links</b>, <b>Refunds</b>
+      (remboursements) et, si elle existe, <b>Promotion Codes</b>. Laissez <b>« Aucun »</b> partout ailleurs.</li>
+    <li>Créez la clé, copiez-la (elle commence par <code>rk_live_</code>) et collez-la ci-dessous.</li>
+  </ol>
+  <div class="rs-saisie">
+    <input type="password" id="rs_cle" autocomplete="off" spellcheck="false" placeholder="rk_live_…">
+    <button class="btn btn-primary" onclick="rsBrancher(this)"><i class="ti ti-plug-connected"></i>Brancher</button>
+  </div>
+  <div class="rs-aide" style="padding:0 16px 14px">DFM essaie la clé avant de la garder. Si Stripe refuse une
+  lecture, le message dit quelle ligne passer en « Lecture ». La clé n'est plus jamais affichée ensuite.</div>
+</div>
+{% endif %}
+
+{% if r %}
+<div class="rs-gris" style="margin-bottom:10px">Relevé Stripe du <b>{{ r.le }}</b>
+  {% if r.source == 'DFM' %}(lu par DFM){% else %}(déposé par Claude depuis Stripe){% endif %}
+  · comparé à DFM à l'instant.</div>
+
+<div class="rs-resume">
+  <span class="rs-pastille"><b>{{ r.nb }}</b>paiements Stripe · {{ r.total|centimes }}</span>
+  <a class="rs-pastille {{ 'alerte' if r.a_noter else 'vide' }}" href="#a_noter"><b>{{ r.a_noter|length }}</b>à noter dans DFM</a>
+  <a class="rs-pastille {{ 'alerte' if r.ecarts else 'vide' }}" href="#ecarts"><b>{{ r.ecarts|length }}</b>montant différent</a>
+  <a class="rs-pastille {{ 'alerte' if (r.dfm_seul or r.inconnus) else 'vide' }}" href="#introuvables"><b>{{ r.dfm_seul|length + r.inconnus|length }}</b>introuvables</a>
+  <a class="rs-pastille {{ 'vide' if not r.autre_nom }}" href="#autre_nom"><b>{{ r.autre_nom|length }}</b>sous un autre nom</a>
+  <a class="rs-pastille {{ 'vide' if not r.remboursements }}" href="#remboursements"><b>{{ r.remboursements|length }}</b>remboursements</a>
+  <a class="rs-pastille" href="#rapproches"><b>{{ r.rapproches|length }}</b>rapprochés</a>
+</div>
+
+{% if not r.a_regarder %}
+<div class="rs-ok"><i class="ti ti-circle-check" style="font-size:18px"></i>
+  <span><b>Tout concorde.</b> Chaque paiement reçu dans Stripe est noté dans DFM, au bon montant.</span></div>
+{% endif %}
+
+{% if r.a_noter %}
+<div class="rs-bloc" id="a_noter">
+  <div class="rs-tete">
+    <div class="rs-titre">Payés dans Stripe, pas encore notés dans DFM <span>· {{ r.a_noter|length }}</span></div>
+    <div class="rs-aide">L'argent est arrivé, DFM ne le sait pas. « Noter ce paiement » l'enregistre sur la ligne de la
+    personne, à la date du paiement, en mode Stripe. Si son compte est alors soldé, sa facture acquittée partira au
+    prochain passage automatique.</div>
+  </div>
+  <div class="rs-scroll"><table class="rs-t">
+    <tr><th>Payé le</th><th>Personne</th><th>Formation</th><th class="rs-num">Payé</th><th class="rs-num">Dû dans DFM</th><th>Statut DFM</th><th></th></tr>
+    {% for x in r.a_noter %}
+    <tr>
+      <td style="white-space:nowrap">{{ x.le }}</td>
+      <td><div class="rs-qui">{{ x.qui }}</div>
+        {% if x.nom_stripe and x.nom_stripe|lower != x.qui|lower %}<div class="rs-gris">dans Stripe : {{ x.nom_stripe }}</div>{% endif %}
+        <div class="rs-gris">{{ x.mail }}</div></td>
+      <td><a class="rs-session" href="/session/{{ x.code }}">{{ x.titre }}</a><div class="rs-gris">{{ x.dates }}</div></td>
+      <td class="rs-num">{{ x.montant|centimes }}{% if x.remise %}<div class="rs-gris">remise {{ x.remise|centimes }}{% if x.promo %} ({{ x.promo }}){% endif %}</div>{% endif %}</td>
+      <td class="rs-num {{ 'rs-rouge' if x.ecart }}">{{ x.du|centimes }}</td>
+      <td class="rs-gris">{{ x.statut }}</td>
+      <td><button class="rs-b fort" data-code="{{ x.code }}" data-mail="{{ x.mail }}" data-qui="{{ x.qui }}"
+        data-montant="{{ '%.2f'|format(x.montant) }}" data-date="{{ x.le[:10] }}" data-ecart="{{ '1' if x.ecart }}"
+        data-du="{{ x.du|centimes }}" data-paye="{{ x.montant|centimes }}"
+        onclick="rsNoter(this)"><i class="ti ti-check"></i>Noter ce paiement</button></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}
+
+{% if r.ecarts %}
+<div class="rs-bloc" id="ecarts">
+  <div class="rs-tete">
+    <div class="rs-titre">Payés, mais pas le montant que DFM attendait <span>· {{ r.ecarts|length }}</span></div>
+    <div class="rs-aide">Le paiement est noté, mais la somme ne correspond pas au prix dû. Cas le plus fréquent :
+    un code promo tapé dans Stripe que DFM ne connaissait pas (Jacques Sitbon, décembre 2026). Ouvrez la session
+    pour poser le code ou le prix convenu.</div>
+  </div>
+  <div class="rs-scroll"><table class="rs-t">
+    <tr><th>Payé le</th><th>Personne</th><th>Formation</th><th class="rs-num">Payé</th><th class="rs-num">Dû dans DFM</th><th class="rs-num">Versé en tout</th></tr>
+    {% for x in r.ecarts %}
+    <tr>
+      <td style="white-space:nowrap">{{ x.le }}</td>
+      <td><div class="rs-qui">{{ x.qui }}</div><div class="rs-gris">{{ x.mail }}</div></td>
+      <td><a class="rs-session" href="/session/{{ x.code }}">{{ x.titre }}</a><div class="rs-gris">{{ x.dates }}</div></td>
+      <td class="rs-num">{{ x.montant|centimes }}{% if x.remise %}<div class="rs-gris">remise {{ x.remise|centimes }}{% if x.promo %} ({{ x.promo }}){% endif %}</div>{% endif %}</td>
+      <td class="rs-num rs-rouge">{{ x.du|centimes }}</td>
+      <td class="rs-num">{{ x.verse|centimes }}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}
+
+{% if r.dfm_seul or r.inconnus %}
+<div class="rs-bloc" id="introuvables">
+  <div class="rs-tete">
+    <div class="rs-titre">Introuvables <span>· {{ r.dfm_seul|length + r.inconnus|length }}</span></div>
+    <div class="rs-aide">À regarder un par un. Un paiement Stripe dont personne n'a la même adresse ni le même nom
+    dans DFM, ou un règlement noté « Stripe » dans DFM sans paiement correspondant dans Stripe (souvent un
+    virement noté par erreur en Stripe, ou une faute de montant).</div>
+  </div>
+  <div class="rs-scroll"><table class="rs-t">
+    <tr><th>Le</th><th>Où</th><th>Personne</th><th>Formation</th><th class="rs-num">Montant</th></tr>
+    {% for x in r.inconnus %}
+    <tr>
+      <td style="white-space:nowrap">{{ x.le }}</td>
+      <td class="rs-gris">dans Stripe seulement</td>
+      <td><div class="rs-qui">{{ x.nom_stripe or '—' }}</div><div class="rs-gris">{{ x.mail_stripe }}</div></td>
+      <td>{% if x.code %}<a class="rs-session" href="/session/{{ x.code }}">{{ x.titre }}</a>{% else %}<span class="rs-gris">lien de paiement sans session DFM</span>{% endif %}</td>
+      <td class="rs-num">{{ x.montant|centimes }}</td>
+    </tr>
+    {% endfor %}
+    {% for x in r.dfm_seul %}
+    <tr>
+      <td style="white-space:nowrap">{{ x.le }}</td>
+      <td class="rs-gris">dans DFM seulement</td>
+      <td><div class="rs-qui">{{ x.qui }}</div><div class="rs-gris">{{ x.mail }}</div></td>
+      <td><a class="rs-session" href="/session/{{ x.code }}">{{ x.titre }}</a><div class="rs-gris">{{ x.reference }}</div></td>
+      <td class="rs-num">{{ x.montant|centimes }}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}
+
+{% if r.autre_nom %}
+<div class="rs-bloc" id="autre_nom">
+  <div class="rs-tete">
+    <div class="rs-titre">Le même paiement sous un autre nom <span>· {{ r.autre_nom|length }}</span></div>
+    <div class="rs-aide">Même session, même montant, même jour : c'est le même règlement, payé avec un nom ou une
+    adresse un peu différents de l'inscription. Rien à faire.</div>
+  </div>
+  <div class="rs-scroll"><table class="rs-t">
+    <tr><th>Payé le</th><th>Dans Stripe</th><th>Dans DFM</th><th>Formation</th><th class="rs-num">Montant</th></tr>
+    {% for x in r.autre_nom %}
+    <tr>
+      <td style="white-space:nowrap">{{ x.le }}</td>
+      <td>{{ x.nom_stripe }}<div class="rs-gris">{{ x.mail_stripe }}</div></td>
+      <td class="rs-qui">{{ x.qui }}<div class="rs-gris" style="font-weight:400">{{ x.mail }}</div></td>
+      <td><a class="rs-session" href="/session/{{ x.code }}">{{ x.titre }}</a></td>
+      <td class="rs-num">{{ x.montant|centimes }}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}
+
+<div class="rs-bloc" id="remboursements">
+  <div class="rs-tete">
+    <div class="rs-titre">Remboursements faits dans Stripe <span>· {{ r.remboursements|length }}</span></div>
+    <div class="rs-aide">Chacun doit correspondre à une annulation, et à un avoir, dans DFM.</div>
+  </div>
+  {% if r.souci_remboursements %}<div class="rs-ko" style="margin:12px 16px">{{ r.souci_remboursements }}</div>{% endif %}
+  {% if r.remboursements %}
+  <div class="rs-scroll"><table class="rs-t">
+    <tr><th>Le</th><th>Personne</th><th>Formation</th><th class="rs-num">Remboursé</th><th>Statut DFM</th></tr>
+    {% for x in r.remboursements %}
+    <tr>
+      <td style="white-space:nowrap">{{ x.le }}</td>
+      <td class="rs-qui">{{ x.qui or '—' }}</td>
+      <td>{% if x.code %}<a class="rs-session" href="/session/{{ x.code }}">{{ x.titre }}</a>{% endif %}</td>
+      <td class="rs-num">{{ x.montant|centimes }}{% if x.statut and x.statut != 'succeeded' %}<div class="rs-gris">{{ x.statut }}</div>{% endif %}</td>
+      <td class="rs-gris">{{ x.statut_dfm }}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% elif not r.souci_remboursements %}<div class="rs-gris" style="padding:13px 16px">Aucun remboursement.</div>{% endif %}
+</div>
+
+<details class="rs-bloc rs-details" id="rapproches">
+  <summary><i class="ti ti-chevron-down"></i> Rapprochés <span>· {{ r.rapproches|length }} paiements retrouvés dans DFM, au bon endroit</span></summary>
+  <div class="rs-scroll"><table class="rs-t">
+    <tr><th>Payé le</th><th>Personne</th><th>Formation</th><th class="rs-num">Montant</th><th>Noté dans DFM le</th></tr>
+    {% for x in r.rapproches %}
+    <tr>
+      <td style="white-space:nowrap">{{ x.le }}</td>
+      <td class="rs-qui">{{ x.qui }}{% if x.rembourse %}<div class="rs-rouge" style="font-size:11.5px">remboursé {{ x.rembourse|centimes }}</div>{% endif %}</td>
+      <td><a class="rs-session" href="/session/{{ x.code }}">{{ x.titre }}</a></td>
+      <td class="rs-num">{{ x.montant|centimes }}{% if x.promo %}<div class="rs-gris">{{ x.promo }}</div>{% endif %}</td>
+      <td class="rs-gris">{{ x.note_le }}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</details>
+{% elif cle %}
+<div class="rs-bloc"><div class="rs-gris" style="padding:16px">Aucun relevé pour l'instant : cliquez sur
+  « Relire Stripe maintenant ».</div></div>
+{% endif %}
+
+<script>
+function rsRelever(b){
+  b.disabled = true;
+  b.innerHTML = '<i class="ti ti-loader-2"></i>Lecture de Stripe…';
+  fetch("/rapprochement-stripe/relever", {method: "POST"})
+  .then(function(r){ return r.json(); }).then(function(j){
+    if(!j.ok){
+      dfmInfo("Stripe n'a pas pu être relu", dfmEchap(j.message), "danger");
+      b.disabled = false; b.innerHTML = '<i class="ti ti-refresh"></i>Relire Stripe maintenant';
+      return;
+    }
+    location.reload();
+  }).catch(function(e){
+    dfmInfo("Stripe n'a pas pu être relu", dfmEchap(String(e)), "danger");
+    b.disabled = false; b.innerHTML = '<i class="ti ti-refresh"></i>Relire Stripe maintenant';
+  });
+}
+function rsBrancher(b){
+  var champ = document.getElementById("rs_cle");
+  var cle = (champ.value || "").trim();
+  if(!cle){ dfmInfo("Brancher Stripe", "Collez d'abord la clé restreinte (elle commence par rk_live_).", "attention"); return; }
+  b.disabled = true;
+  b.innerHTML = "Essai de la clé…";
+  var fd = new FormData();
+  fd.append("cle", cle);
+  fetch("/rapprochement-stripe/cle", {method: "POST", body: fd})
+  .then(function(r){ return r.json(); }).then(function(j){
+    if(!j.ok){
+      dfmInfo("La clé n'est pas branchée", dfmEchap(j.message), "danger");
+      b.disabled = false; b.innerHTML = '<i class="ti ti-plug-connected"></i>Brancher';
+      return;
+    }
+    champ.value = "";
+    location.reload();
+  }).catch(function(e){
+    dfmInfo("La clé n'est pas branchée", dfmEchap(String(e)), "danger");
+    b.disabled = false; b.innerHTML = '<i class="ti ti-plug-connected"></i>Brancher';
+  });
+}
+function rsNoter(b){
+  var d = b.dataset;
+  var corps = "<p><b>" + dfmEchap(d.qui) + "</b> a payé <b>" + dfmEchap(d.paye) + "</b> par carte le "
+            + dfmEchap(d.date) + ".</p><p>DFM l'enregistre sur sa ligne, en mode Stripe, à cette date. "
+            + "Si son compte est alors soldé, sa facture acquittée partira au prochain passage automatique.</p>";
+  if(d.ecart){
+    corps += '<div class="dfm-bloc dfm-b-dan">DFM attendait <b>' + dfmEchap(d.du) + "</b>. Le paiement sera noté tel "
+           + "quel ; ouvrez ensuite la session pour poser le code promo ou le prix convenu.</div>";
+  }
+  dfmConfirmer({titre: "Noter ce paiement dans DFM ?", corps: corps, ton: "info",
+    valider: "Noter le paiement", styleValider: "primaire", iconeValider: "ti-check",
+    action: function(){
+      b.disabled = true;
+      b.innerHTML = "Enregistrement…";
+      var fd = new FormData();
+      fd.append("mail", d.mail);
+      fd.append("montant", d.montant);
+      fd.append("mode", "Stripe");
+      fd.append("date", d.date);
+      fetch("/session/" + encodeURIComponent(d.code) + "/reglement", {method: "POST", body: fd})
+      .then(function(r){ return r.json(); }).then(function(j){
+        if(!j.ok){
+          dfmInfo("Le paiement n'est pas noté", dfmEchap(j.message), "danger");
+          b.disabled = false; b.innerHTML = '<i class="ti ti-check"></i>Noter ce paiement';
+          return;
+        }
+        location.reload();
+      }).catch(function(e){
+        dfmInfo("Le paiement n'est pas noté", dfmEchap(String(e)), "danger");
+        b.disabled = false; b.innerHTML = '<i class="ti ti-check"></i>Noter ce paiement';
+      });
+    }});
+}
+</script>
+{% endblock %}

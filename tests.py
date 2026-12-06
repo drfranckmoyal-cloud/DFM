@@ -4019,6 +4019,192 @@ def tests_demandes_toutes_formations():
         demandes._CACHE.clear()
 
 
+def tests_rapprochement_stripe():
+    """LE RAPPROCHEMENT STRIPE DANS DFM — 06/12/2026. Franck : « mets un bouton
+    dans l'accueil de DFM : Rapprochement Stripe ». Voir rapprochement_stripe.py.
+    Les cas sont ceux du premier rapprochement reel (Sitbon, Baer-Layani)."""
+    print("\n  RAPPROCHEMENT STRIPE")
+    import os as _os
+    import stat as _stat
+    import tempfile
+    import rapprochement_stripe as RS
+    import sessions as _s
+    import suivi as SV
+
+    # 1. LA CLE : une cle qui permet de payer ou de rembourser est refusee.
+    for mauvaise, mot in (("sk_" + "live_" + "x" * 24, "secrète"),
+                          ("pk_" + "live_" + "x" * 24, "publiable"),
+                          ("bonjour", "restreinte"), ("", "Aucune")):
+        try:
+            RS.verifier_forme(mauvaise)
+            refus = ""
+        except ValueError as e:
+            refus = str(e)
+        verifier("cle refusee avant tout appel : %s" % (mauvaise[:8] or "vide"), mot in refus, refus)
+    verifier("une cle restreinte collee avec des espaces est acceptee",
+             RS.verifier_forme("  rk_" + "live_abc def" + "x" * 16 + " ") == "rk_" + "live_abcdef" + "x" * 16)
+
+    dossier = tempfile.mkdtemp()
+    gardes = (RS.FICHIER_CLE, RS.FICHIER_RELEVE, RS._appel)
+    appels = []
+
+    def faux_appel(c, chemin, params=None):
+        appels.append((chemin, dict(params or {})))
+        if chemin == "checkout/sessions" and (params or {}).get("limit") == 100:
+            if not (params or {}).get("starting_after"):
+                return {"has_more": True, "data": [
+                    {"id": "cs_1", "payment_status": "paid", "payment_intent": "pi_1", "payment_link": "plink_A",
+                     "created": 1796374800, "amount_total": 87750, "amount_subtotal": 97500,
+                     "total_details": {"amount_discount": 9750}, "discounts": [{"promotion_code": "promo_1"}],
+                     "customer_details": {"email": " J@X ", "name": "Jacques Sitbon"}}]}
+            return {"has_more": False, "data": [
+                {"id": "cs_2", "payment_status": "unpaid", "created": 1796374800, "amount_total": 97500,
+                 "customer_details": {}}]}
+        if chemin == "refunds":
+            raise RS.ErreurStripe("La clé n'a pas le droit de lire : refunds", 403)
+        if chemin == "promotion_codes":
+            return {"has_more": False, "data": [{"id": "promo_1", "code": "REMISE10"}]}
+        if chemin == "payment_links":
+            return {"has_more": False, "data": [{"id": "plink_A", "url": "https://buy.stripe.com/AAA"}]}
+        return {"has_more": False, "data": []}
+    try:
+        RS.FICHIER_CLE = _os.path.join(dossier, "stripe_cle.json")
+        RS.FICHIER_RELEVE = _os.path.join(dossier, "stripe_releve.json")
+        RS._appel = faux_appel
+        msg = RS.poser_cle("org-a", "rk_" + "live_" + "0" * 16 + "WXYZ", par="essai")
+        verifier("la cle est essayee aupres de Stripe avant d'etre gardee",
+                 [a[0] for a in appels] == ["checkout/sessions", "payment_links"] and "branché" in msg, appels)
+        verifier("la cle est gardee lisible par le seul compte de la machine",
+                 _stat.S_IMODE(_os.stat(RS.FICHIER_CLE).st_mode) == 0o600)
+        verifier("l'ecran ne montre de la cle que son debut et sa fin",
+                 RS.etat_cle("org-a").get("masque") == "rk_live_…WXYZ", RS.etat_cle("org-a"))
+        verifier("chaque organisme a sa cle", RS.cle("org-b") == "")
+        del appels[:]
+        rel = RS.relever("org-a")
+        verifier("toutes les pages de Stripe sont lues",
+                 ("checkout/sessions", {"status": "complete", "limit": 100, "starting_after": "cs_1"}) in appels, appels)
+        p = rel["paiements"]
+        verifier("seuls les paiements encaisses comptent, a l'heure de Paris, avec leur remise",
+                 [(x["id"], x["montant"], x["remise"], x["mail"], x["le"]) for x in p]
+                 == [("cs_1", 877.5, 97.5, "j@x", "04/12/2026 10:00")], p)
+        verifier("un droit de lecture manquant sur les remboursements est dit, sans bloquer le reste",
+                 "refunds" in rel["souci_remboursements"] and rel["codes"] == {"promo_1": "REMISE10"})
+        verifier("le releve est garde et relu", (RS.dernier("org-a") or {}).get("source") == "DFM")
+        RS.retirer_cle("org-a")
+        verifier("debrancher retire la cle", RS.cle("org-a") == "")
+    finally:
+        RS.FICHIER_CLE, RS.FICHIER_RELEVE, RS._appel = gardes
+
+    # 2. LA COMPARAISON
+    class L(dict):
+        def __missing__(self, k):
+            return ""
+
+    def V(*vs):
+        return SV.versements_texte([{"le": le, "montant": m, "mode": mode, "reference": "R", "recu": ""}
+                                    for le, m, mode in vs])
+    fiches = {
+        "usures-x": {"organisme": "org-a", "stripe_lien": "https://buy.stripe.com/AAA", "tarif": "975",
+                     "titre_complet": "Usures", "date_texte": "oct."},
+        "master-x": {"organisme": "org-a", "stripe_lien": "https://buy.stripe.com/BBB?x=1", "tarif": "975",
+                     "titre_complet": "Masterclass", "date_texte": "avr."},
+        "dsf-x": {"organisme": "org-b", "stripe_lien": "https://buy.stripe.com/AAA", "tarif": "500",
+                  "titre_complet": "DSF", "date_texte": "nov."},
+    }
+    lignes = {
+        "usures-x": [L(_numero=2, prenom="Alice", nom="A", mail="a@x", versements=V(("01/10/2026", "975", "Stripe"))),
+                     L(_numero=3, prenom="Bob", nom="B", mail="b@x"),
+                     L(_numero=4, prenom="Sandy", nom="BAER-LAYANI", mail="s@x",
+                       versements=V(("02/10/2026", "975", "Stripe"))),
+                     L(_numero=5, prenom="Carl", nom="C", mail="c@x", versements=V(("03/10/2026", "500", "Stripe"))),
+                     L(_numero=6, prenom="Dora", nom="D", mail="d@x")],
+        "master-x": [L(_numero=2, prenom="Jacques", nom="SITBON", mail="j@x", montant_du="975",
+                       versements=V(("04/12/2026", "877.50", "Stripe"))),
+                     L(_numero=3, prenom="Dora", nom="D", mail="d@x", versements=V(("05/10/2026", "975", "Stripe")))],
+        "dsf-x": [L(_numero=2, prenom="Eve", nom="E", mail="e@x", versements=V(("01/11/2026", "500", "Stripe")))],
+    }
+    P = lambda i, mail, nom, m, lien, le, remise=0, promo=(): {
+        "id": i, "pi": "pi_" + i, "lien": lien, "le": le, "montant": m, "brut": m + remise, "remise": remise,
+        "promo": list(promo), "mail": mail, "nom": nom}
+    releve = {"le": "06/12/2026 12:00", "source": "DFM",
+              "liens": {"plink_A": "https://buy.stripe.com/AAA", "plink_B": "https://buy.stripe.com/BBB",
+                        "plink_Z": "https://buy.stripe.com/ZZZ"},
+              "codes": {"promo_1": "REMISE10"},
+              "paiements": [P("c1", "a@x", "Alice A", 975, "plink_A", "01/10/2026 09:00"),
+                            P("c2", "b@x", "Bob B", 975, "plink_A", "02/10/2026 09:00"),
+                            P("c3", "autre@x", "Sandy Baer", 975, "plink_A", "02/10/2026 11:00"),
+                            P("c4", "j@x", "Jacques Sitbon", 877.5, "plink_B", "04/12/2026 10:00", 97.5, ["promo_1"]),
+                            P("c5", "z@x", "Inconnu X", 300, "plink_Z", "05/10/2026 09:00"),
+                            P("c6", "d@x", "Dora D", 975, "plink_B", "05/10/2026 10:00"),
+                            P("c7", "d@x", "Dora D", 975, "plink_A", "06/10/2026 10:00")],
+              "remboursements": [{"id": "re_1", "pi": "pi_c1", "le": "10/10/2026 09:00", "montant": 100,
+                                  "statut": "succeeded", "motif": ""}]}
+    g = (_s.SESSIONS, _s.organisme_de, _s.session, SV.lire_lignes_de, SV._mode_de)
+    try:
+        _s.SESSIONS = dict((c, {}) for c in fiches)
+        _s.organisme_de = lambda c=None: fiches[c]["organisme"]
+        _s.session = lambda c=None: fiches[c]
+        SV.lire_lignes_de = lambda c: lignes[c]
+        SV._mode_de = lambda l, c=None: "individuel"
+        r = RS.rapprocher("org-a", releve)
+    finally:
+        _s.SESSIONS, _s.organisme_de, _s.session, SV.lire_lignes_de, SV._mode_de = g
+    verifier("paye dans Stripe, absent de DFM : a noter, dans la session du lien",
+             [(x["qui"], x["code"], x["ecart"]) for x in r["a_noter"]]
+             == [("Bob B", "usures-x", False), ("Dora D", "usures-x", False)], r["a_noter"])
+    verifier("une personne inscrite a deux sessions : chaque paiement trouve la sienne",
+             ("Dora D", "master-x") in [(x["qui"], x["code"]) for x in r["rapproches"]], r["rapproches"])
+    verifier("un code promo tape dans Stripe que DFM ignorait : montant different (cas Sitbon)",
+             [(x["qui"], x["du"], x["verse"], x["promo"]) for x in r["ecarts"]]
+             == [("Jacques SITBON", 975.0, 877.5, "REMISE10")], r["ecarts"])
+    verifier("le meme paiement sous un autre nom (cas Baer-Layani)",
+             [(x["nom_stripe"], x["qui"]) for x in r["autre_nom"]] == [("Sandy Baer", "Sandy BAER-LAYANI")],
+             r["autre_nom"])
+    verifier("note Stripe dans DFM, introuvable dans Stripe — l'autre organisme n'y est pas",
+             [x["qui"] for x in r["dfm_seul"]] == ["Carl C"], r["dfm_seul"])
+    verifier("paiement Stripe sans personne dans DFM", [x["nom_stripe"] for x in r["inconnus"]] == ["Inconnu X"])
+    verifier("un remboursement se rattache a la personne",
+             [x["qui"] for x in r["remboursements"]] == ["Alice A"]
+             and [x.get("rembourse") for x in r["rapproches"] if x["qui"] == "Alice A"] == [100.0], r["remboursements"])
+    verifier("le compte de ce qu'il faut regarder", r["a_regarder"] == 5 and r["nb"] == 7, r["a_regarder"])
+
+    # 3. LES ECRANS
+    import app as A
+    import acces
+    ga = (acces.protege, RS.rapprocher, RS.etat_cle)
+    try:
+        acces.protege = lambda *a, **k: False
+        RS.etat_cle = lambda org: {}
+        RS.rapprocher = lambda org, releve=None: None
+        html = A.app.test_client().get("/rapprochement-stripe").get_data(as_text=True)
+        verifier("sans cle, la page explique comment brancher Stripe en lecture seule",
+                 "Brancher Stripe" in html and "Créer une clé restreinte" in html and "rs_relire" not in html)
+        RS.etat_cle = lambda org: {"masque": "rk_live_…WXYZ", "pose_le": "06/12/2026 12:00"}
+        RS.rapprocher = lambda org, releve=None: r
+        html = A.app.test_client().get("/rapprochement-stripe").get_data(as_text=True)
+        verifier("avec un releve, chaque paiement a noter a son bouton, au centime",
+                 html.count('onclick="rsNoter(this)"') == 2 and 'data-mail="b@x"' in html
+                 and 'data-montant="975.00"' in html and "877,50 €" in html)
+        verifier("le bouton de la page relit Stripe", "rs_relire" in html and "rk_live_…WXYZ" in html)
+        verifier("noter passe par l'enregistrement de reglement existant",
+                 '"/session/" + encodeURIComponent(d.code) + "/reglement"' in html)
+    finally:
+        acces.protege, RS.rapprocher, RS.etat_cle = ga
+    for gab in ("dashboard.html", "dashboard_classique.html"):
+        with open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "templates", gab), encoding="utf-8") as f:
+            verifier("l'accueil porte le bouton Rapprochement Stripe (%s)" % gab,
+                     'href="/rapprochement-stripe"' in f.read())
+    g = (_s.visibles, _s.session, RS.cle)
+    try:
+        RS.cle = lambda org: ""
+        _s.visibles = lambda profil=None: ["dsf-x"] if profil == "dsf" else ["usures-x"]
+        _s.session = lambda c=None: {"stripe_lien": ""} if c == "dsf-x" else fiches[c]
+        verifier("le bouton seulement pour l'organisme qui encaisse par carte",
+                 RS.concerne("mon-organisme") and not RS.concerne("dsf"))
+    finally:
+        _s.visibles, _s.session, RS.cle = g
+
+
 def tests_ecarts_comptabilite():
     """LES ECARTS DE L'ECRAN COMPTABILITE SE REFONT A L'EURO PRES — 29/11/2026.
     Franck : « il y a un delta dans encaissé, facturé et rapprochées »."""
@@ -4115,7 +4301,7 @@ def main():
                   tests_corriger_adresse, tests_listes_attente,
                   tests_signature_apres_envoi, tests_periode_du_ca,
                   tests_ecarts_comptabilite, tests_traitement_serveur_seulement,
-                  tests_demandes_toutes_formations):
+                  tests_demandes_toutes_formations, tests_rapprochement_stripe):
         try:
             essai()
         except Exception as e:

@@ -80,6 +80,9 @@ CACHES = ("documents/_pieces", "documents/_vignettes", "documents/_corbeille")
 # meme raison que les autres : une archive qu'on depose sans y penser ne doit
 # pas emporter de quoi ecrire du courrier au nom de vos organismes.
 SECRETS = ["credentials.json", "token.json", "config.py", "smtp.json",
+           # LA CLE DE LECTURE STRIPE (06/12/2026) : elle ne permet que de lire,
+           # mais elle lit les noms et adresses des payeurs.
+           "stripe_cle.json",
            # LA CLE DES SCELLES. Sans elle, le journal reste lisible mais
            # INVERIFIABLE : plus rien ne prouve qu'aucune ligne n'a bouge, et
            # c'est precisement ce qu'un audit regarde. Elle est classee dans les

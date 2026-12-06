@@ -80,6 +80,7 @@ html[data-sombre] .db-f-g{color:#8fb0ff}
       <div class="ap-actions" style="margin-top:4px">
         <a class="btn ap-btn-jaune" href="/sessions"><i class="ti ti-plus"></i>Nouvelle session</a>
         <button class="btn ap-btn-verre" title="Lancer le traitement automatique de DFM" onclick="lancer(this)"><i class="ti ti-player-play"></i>Traiter</button>
+        {% if stripe_bouton %}<a class="btn ap-btn-verre" href="/rapprochement-stripe" title="Comparer les paiements par carte reçus dans Stripe à ce que DFM a noté"><i class="ti ti-credit-card"></i>Rapprochement Stripe</a>{% endif %}
       </div>
     </div>
     {% if prochaine %}

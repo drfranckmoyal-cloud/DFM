@@ -4,6 +4,7 @@
 {% block sous_entete %}{{ aujourdhui.day }} {{ mois_court[aujourdhui.month] }} {{ aujourdhui.year }}{% endblock %}
 {% block actions %}
 <button class="btn btn-secondary" title="Lancer le traitement automatique de DFM" onclick="lancer(this)"><i class="ti ti-player-play"></i>Traiter</button>
+{% if stripe_bouton %}<a class="btn btn-secondary" href="/rapprochement-stripe" title="Comparer les paiements par carte reçus dans Stripe à ce que DFM a noté"><i class="ti ti-credit-card"></i>Rapprochement Stripe</a>{% endif %}
 <a class="btn btn-primary" href="/sessions"><i class="ti ti-plus"></i>Nouvelle session</a>
 {% endblock %}
 {% block corps %}

@@ -121,6 +121,18 @@ def f_euros(v):
         return f"{float(v):,.0f}".replace(",", " ") + " " + symbole
     except (TypeError, ValueError):
         return "—"
+@app.template_filter("centimes")
+def f_centimes(v):
+    """Comme « euros », avec les centimes quand il y en a : un paiement Stripe
+    de 877,50 EUR ne doit pas s'afficher 878 (06/12/2026)."""
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return "—"
+    if abs(x - round(x)) < 0.005:
+        return f_euros(x)
+    texte = f"{x:,.2f}".replace(",", " ").replace(".", ",")
+    return texte + " " + f_euros(0).split(" ", 1)[1]
 @app.template_filter("jour")
 def f_jour(d):
     try:
@@ -308,7 +320,15 @@ def tableau_de_bord():
     # attente (attente.compter ne touche pas au reseau).
     ouvertures = _ouvertures_attente()
     total_alertes += len(ouvertures)
+    # LE BOUTON « RAPPROCHEMENT STRIPE » — 06/12/2026, demande de Franck. Pour
+    # l'organisme qui encaisse par carte seulement : DSF n'a pas de Stripe.
+    try:
+        import rapprochement_stripe as _RS
+        stripe_bouton = _RS.concerne(_attente_org())
+    except Exception:
+        stripe_bouton = False
     return render_template(_gabarit("dashboard", "page_accueil"), g=g, prochaine=prochaine, satis=satis,
+                           stripe_bouton=stripe_bouton,
                            total_alertes=total_alertes, fiches=fiches, ouvertures=ouvertures,
                            recents=recents[:8], courbes=courbes,
                            activite=[dict(e, style=journal.style(e["type_action"])) for e in g["journal"][:7]],
@@ -389,6 +409,61 @@ def page_demandes():
     except Exception as e:
         d, souci = {"familles": [], "files": [], "total_demandes": 0, "total_files": 0}, str(e)[:200]
     return render_template("demandes.html", d=d, souci=souci)
+# --------------------------------------------------------------------------
+# LE RAPPROCHEMENT STRIPE — 06/12/2026. Voir rapprochement_stripe.py. Stripe
+# dit ce qui a ete paye, DFM ce qui etait du ; la page compare et montre. Noter
+# un paiement manquant passe par /session/<code>/reglement, comme partout.
+# --------------------------------------------------------------------------
+@app.route("/rapprochement-stripe")
+def page_rapprochement_stripe():
+    import rapprochement_stripe as RS
+    org = _attente_org()
+    try:
+        r, souci = RS.rapprocher(org), ""
+    except Exception as e:
+        r, souci = None, str(e)[:200]
+    return render_template("rapprochement_stripe.html", r=r, souci=souci, cle=RS.etat_cle(org),
+                           tableau=RS.TABLEAU_DE_BORD)
+@app.route("/rapprochement-stripe/relever", methods=["POST"])
+def relever_stripe():
+    import rapprochement_stripe as RS
+    org = _attente_org()
+    try:
+        rel = RS.relever(org)
+    except RS.ErreurStripe as e:
+        return jsonify({"ok": False, "message": str(e)})
+    except Exception as e:
+        return jsonify({"ok": False, "message": "Lecture impossible : " + str(e)[:160]})
+    return jsonify({"ok": True, "message": "%d paiement(s) relus dans Stripe." % len(rel["paiements"])})
+@app.route("/rapprochement-stripe/cle", methods=["POST"])
+def poser_cle_stripe():
+    """La cle restreinte de l'organisme actif. Essayee avant d'etre gardee ;
+    jamais montree ensuite, jamais dans le journal."""
+    import rapprochement_stripe as RS
+    org = _attente_org()
+    try:
+        msg = RS.poser_cle(org, request.form.get("cle") or "", par=journal.AUTEUR or "")
+    except (ValueError, RS.ErreurStripe) as e:
+        return jsonify({"ok": False, "message": str(e)})
+    try:
+        journal.ecrire("Lecture Stripe branchée", "", "clé restreinte " + RS.etat_cle(org).get("masque", ""), "", "")
+    except Exception:
+        pass
+    try:
+        RS.relever(org)
+    except Exception:
+        pass
+    return jsonify({"ok": True, "message": msg})
+@app.route("/rapprochement-stripe/cle/retirer", methods=["POST"])
+def retirer_cle_stripe():
+    import rapprochement_stripe as RS
+    org = _attente_org()
+    RS.retirer_cle(org)
+    try:
+        journal.ecrire("Lecture Stripe débranchée", "", "clé retirée de DFM", "", "")
+    except Exception:
+        pass
+    return redirect("/rapprochement-stripe")
 @app.route("/listes-attente/apercu")
 def apercu_liste_attente():
     """Avant d'annoncer une session : le mail tel qu'il part, et à qui."""
