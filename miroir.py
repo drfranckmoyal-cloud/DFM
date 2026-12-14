@@ -84,14 +84,100 @@ def deposer(organisme, feuille, donnees, quoi=""):
 
 
 def _executer(feuille, donnees):
-    """L'appel a Google. Le seul endroit du module qui sort de la machine."""
+    """L'appel a Google. Le seul endroit du module qui sort de la machine.
+
+    UN ONGLET TROP PETIT S'AGRANDIT TOUT SEUL — 14/12/2026. Google refuse
+    d'ecrire hors de la grille d'un onglet (« exceeds grid limits ») au lieu de
+    l'etendre. C'est arrive trois fois : le 25/10 et le 08/11, une colonne
+    ajoutee au suivi ; le 07/12, le Journal de DSF arrive a sa ligne 1081.
+    Chaque fois la file s'est bloquee, l'alerte est restee affichee, et il a
+    fallu elargir l'onglet a la main. Desormais on l'elargit, puis on reessaie
+    une fois. On n'ajoute que des cases vides, au bas ou a droite : rien de ce
+    qui est ecrit ne bouge.
+    """
     from connexion import service_sheets
     s = service_sheets()
     if not s:
         raise RuntimeError("pas de session Google")
-    s.spreadsheets().values().batchUpdate(
-        spreadsheetId=feuille,
-        body={"valueInputOption": "USER_ENTERED", "data": donnees}).execute()
+    corps = {"valueInputOption": "USER_ENTERED", "data": donnees}
+    try:
+        s.spreadsheets().values().batchUpdate(spreadsheetId=feuille, body=corps).execute()
+    except Exception as e:
+        if "exceeds grid limits" not in str(e) or not elargir(s, feuille, donnees):
+            raise
+        s.spreadsheets().values().batchUpdate(spreadsheetId=feuille, body=corps).execute()
+
+
+# Un Journal gagne une ligne par evenement : l'agrandir d'une ligne a la fois
+# ferait un aller-retour de plus a chaque entree. On prend de l'avance.
+MARGE_LIGNES = 1000
+
+
+def _colonne(lettres):
+    n = 0
+    for ch in lettres:
+        n = n * 26 + (ord(ch) - 64)
+    return n
+
+
+def besoins(donnees):
+    """Jusqu'ou chaque onglet doit aller : {titre: (derniere ligne, derniere colonne)}.
+
+    Lit les plages telles que DFM les ecrit : « 'Journal'!A1082:J1082 »,
+    « 'Usures-nov26'!AD13 ». Une plage sans numero de ligne (« A:J ») ne
+    demande pas de lignes.
+    """
+    import re
+    sortie = {}
+    for d in donnees or []:
+        plage = str((d or {}).get("range") or "")
+        if "!" not in plage:
+            continue
+        titre, cases = plage.rsplit("!", 1)
+        titre = titre.strip()
+        if len(titre) >= 2 and titre[0] == titre[-1] == "'":
+            titre = titre[1:-1].replace("''", "'")
+        lig, col = sortie.get(titre, (0, 0))
+        for case in cases.split(":"):
+            m = re.match(r"^\$?([A-Za-z]*)\$?(\d*)$", case.strip())
+            if not m:
+                continue
+            if m.group(1):
+                col = max(col, _colonne(m.group(1).upper()))
+            if m.group(2):
+                lig = max(lig, int(m.group(2)))
+        sortie[titre] = (lig, col)
+    return sortie
+
+
+def elargir(s, feuille, donnees):
+    """Agrandit les onglets trop petits pour ces copies. Rend True si l'un a grandi."""
+    voulu = besoins(donnees)
+    if not voulu:
+        return False
+    meta = s.spreadsheets().get(spreadsheetId=feuille,
+                                fields="sheets.properties").execute()
+    demandes = []
+    for sh in meta.get("sheets") or []:
+        p = sh.get("properties") or {}
+        if p.get("title") not in voulu:
+            continue
+        g = p.get("gridProperties") or {}
+        lig, col = voulu[p["title"]]
+        manque_l = lig - int(g.get("rowCount") or 0)
+        manque_c = col - int(g.get("columnCount") or 0)
+        if manque_l > 0:
+            demandes.append({"appendDimension": {"sheetId": p["sheetId"],
+                             "dimension": "ROWS", "length": manque_l + MARGE_LIGNES}})
+        if manque_c > 0:
+            demandes.append({"appendDimension": {"sheetId": p["sheetId"],
+                             "dimension": "COLUMNS", "length": manque_c}})
+    if not demandes:
+        return False
+    s.spreadsheets().batchUpdate(spreadsheetId=feuille,
+                                 body={"requests": demandes}).execute()
+    print("   (classeur : %d onglet(s) agrandi(s))" % len(demandes))
+    return True
 
 
 def _passe(limite=50):

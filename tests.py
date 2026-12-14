@@ -1258,6 +1258,98 @@ def tests_miroir_debloque():
              "%d / %s" % (len(_sv.COL), _sv.lettre_colonne(len(_sv.COL) - 1)))
 
 
+def tests_miroir_elargit():
+    """UN ONGLET TROP PETIT S'AGRANDIT AU LIEU DE BLOQUER LA FILE — 14/12/2026.
+
+    Le Journal du classeur DSF s'arretait a la ligne 1081 : Google refusait la
+    1082 (« exceeds grid limits »), et 333 copies se sont empilees derriere,
+    celles de Smileclub comprises. Meme cause que les colonnes du 25/10 et du
+    08/11. Le miroir agrandit desormais l'onglet, puis reessaie.
+    """
+    import importlib
+    import connexion
+    print()
+    print("  UN ONGLET TROP PETIT S'AGRANDIT")
+    _isoler()
+    import miroir
+    importlib.reload(miroir)
+
+    print("    les plages telles que DFM les ecrit")
+    b = miroir.besoins([{"range": "'Journal'!A1082:J1082"},
+                        {"range": "'Usures-nov26'!AD13"},
+                        {"range": "'L''onglet'!B2:C3"},
+                        {"range": "Feuille!A:J"}])
+    verifier("le Journal veut la ligne 1082, colonne J", b.get("Journal") == (1082, 10), b)
+    verifier("AD13 : ligne 13, colonne 30", b.get("Usures-nov26") == (13, 30), b)
+    verifier("une apostrophe doublee est lue", b.get("L'onglet") == (3, 3), b)
+    verifier("« A:J » ne demande pas de lignes", b.get("Feuille") == (0, 10), b)
+
+    class _Google:
+        """Un classeur qui refuse d'ecrire hors de sa grille, comme le vrai."""
+        def __init__(self, lignes, colonnes):
+            self.grille = {"Journal": [lignes, colonnes]}
+            self.ecrit, self.agrandi, self._app = [], [], None
+        def spreadsheets(self):
+            return self
+        def values(self):
+            return self
+        def get(self, **k):
+            self._app = ("meta", None); return self
+        def batchUpdate(self, **k):
+            corps = k.get("body") or {}
+            self._app = ("ecrire", corps) if "data" in corps else ("agrandir", corps)
+            return self
+        def execute(self):
+            quoi, corps = self._app
+            if quoi == "meta":
+                return {"sheets": [{"properties": {"title": t, "sheetId": 7,
+                        "gridProperties": {"rowCount": g[0], "columnCount": g[1]}}}
+                        for t, g in self.grille.items()]}
+            if quoi == "agrandir":
+                for r in corps["requests"]:
+                    a = r["appendDimension"]
+                    self.grille["Journal"][0 if a["dimension"] == "ROWS" else 1] += a["length"]
+                self.agrandi.append(corps)
+                return {}
+            for t, (l, c) in miroir.besoins(corps["data"]).items():
+                g = self.grille[t]
+                if l > g[0] or c > g[1]:
+                    raise RuntimeError('<HttpError 400 "Invalid data[0]: Range (%s) exceeds grid '
+                                       'limits. Max rows: %d, max columns: %d">' % (t, g[0], g[1]))
+            self.ecrit.append(corps["data"])
+            return {}
+
+    copie = [{"range": "'Journal'!A1082:J1082", "values": [["x"] * 10]}]
+    avant = connexion.service_sheets
+    try:
+        g = _Google(1081, 26)
+        connexion.service_sheets = lambda *a, **k: g
+        miroir._executer("FEUILLE", copie)
+        verifier("la copie hors grille finit par passer", g.ecrit == [copie], g.ecrit)
+        verifier("l'onglet a grandi d'avance, pas d'une seule ligne",
+                 g.grille["Journal"][0] >= 1082 + miroir.MARGE_LIGNES - 1, g.grille)
+        verifier("les colonnes, assez larges, n'ont pas bouge", g.grille["Journal"][1] == 26)
+
+        print("    une colonne manquante s'ajoute aussi")
+        g = _Google(5000, 9)
+        connexion.service_sheets = lambda *a, **k: g
+        miroir._executer("FEUILLE", copie)
+        verifier("dix colonnes au lieu de neuf", g.grille["Journal"] == [5000, 10], g.grille)
+
+        print("    un autre refus de Google n'est pas maquille")
+        g = _Google(5000, 26)
+        g.grille = {"Autre": [5000, 26]}         # l'onglet Journal n'existe pas
+        connexion.service_sheets = lambda *a, **k: g
+        try:
+            miroir._executer("FEUILLE", copie)
+            passe = True
+        except Exception:
+            passe = False
+        verifier("un onglet absent laisse la copie en echec", not passe and not g.agrandi)
+    finally:
+        connexion.service_sheets = avant
+
+
 def tests_questionnaires_sans_action():
     """L'ENVOI DES QUESTIONNAIRES NE DEMANDE PLUS RIEN — 25/10/2026.
 
@@ -4296,7 +4388,7 @@ def main():
                   tests_lien_produit, tests_questionnaires_sans_action,
                   tests_guet_questionnaires, tests_alerte_a_compteur, tests_echecs_alternes, tests_codes_promo, tests_certificats, tests_objectifs_attestation, tests_mail_du_certificat, tests_certificats_a_imprimer, tests_accuse_selon_situation, tests_fiche_session_deux_presentations, tests_chrome_sans_restes, tests_date_limite_a_l_ecran, tests_rappel_reglement_cycle, tests_bilan_pedagogique, tests_reglements_sans_demandes, tests_mentions_et_presences, tests_sauvegarde_externe, tests_pre_dfm, tests_comptabilite, tests_ajout_apres_coup, tests_envois_retenus_et_rectificatives, tests_ventes_et_avoirs,
                   tests_archive_et_verrous, tests_attestations_par_vagues,
-                  tests_inscrite_a_la_main, tests_miroir_debloque,
+                  tests_inscrite_a_la_main, tests_miroir_debloque, tests_miroir_elargit,
                   tests_renvoi_apres_annulation, tests_mails_non_delivres,
                   tests_corriger_adresse, tests_listes_attente,
                   tests_signature_apres_envoi, tests_periode_du_ca,
