@@ -1350,6 +1350,37 @@ def tests_miroir_elargit():
         connexion.service_sheets = avant
 
 
+def tests_recu_facture_avant_paiement():
+    """UN PAIEMENT UNIQUE A SON RECU QUAND LA FACTURE ETAIT « A REGLER » — 15/12/2026.
+
+    Le recu etait saute pour un paiement unique et complet, au motif que sa
+    facture partait acquittee. Pas pour Esthetique 360, qui facture des la
+    convention signee : Lea BAADARANI a regle 6 000 EUR en un virement et
+    n'avait aucune piece disant qu'elle avait paye.
+    """
+    print()
+    print("  LE RECU D'UN PAIEMENT UNIQUE, QUAND LA FACTURE L'A PRECEDE")
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py"),
+               encoding="utf-8").read()
+    bloc = src[src.index("def enregistrer_reglement("):src.index("def corriger_reglement(")]
+    verifier("la regle lit le reglage « facture a l'inscription »",
+             'get("facture_a_l_inscription")' in bloc)
+    verifier("et fait alors le recu meme pour un paiement unique",
+             "if len(liste) > 1 or solde > 0 or _avant:" in bloc)
+    verifier("les formations courtes restent sans recu en plus de leur facture",
+             "len(liste) > 1 or solde > 0" in bloc)
+
+    print("    le recu retrouve le numero de sa facture")
+    import factures as _fa
+    fiche = _fa._fiche("F2026-999", "mon-organisme", "", "Lea ESSAI", "essai-test26",
+                       "Essai", 6000, 1, 6000, "", "individuel", "15/12/2026")
+    verifier("le registre range le nom sous « client »",
+             fiche.get("client") == "Lea ESSAI" and "client_nom" not in fiche, fiche)
+    poser = src[src.index("def _poser_recu("):src.index("def etat_reglement(")]
+    verifier("le recu le cherche sous « client »", 'f.get("client")' in poser)
+    verifier("et ne prend pas un avoir pour la facture", '== "avoir"' in poser)
+
+
 def tests_questionnaires_sans_action():
     """L'ENVOI DES QUESTIONNAIRES NE DEMANDE PLUS RIEN — 25/10/2026.
 
@@ -4388,7 +4419,7 @@ def main():
                   tests_lien_produit, tests_questionnaires_sans_action,
                   tests_guet_questionnaires, tests_alerte_a_compteur, tests_echecs_alternes, tests_codes_promo, tests_certificats, tests_objectifs_attestation, tests_mail_du_certificat, tests_certificats_a_imprimer, tests_accuse_selon_situation, tests_fiche_session_deux_presentations, tests_chrome_sans_restes, tests_date_limite_a_l_ecran, tests_rappel_reglement_cycle, tests_bilan_pedagogique, tests_reglements_sans_demandes, tests_mentions_et_presences, tests_sauvegarde_externe, tests_pre_dfm, tests_comptabilite, tests_ajout_apres_coup, tests_envois_retenus_et_rectificatives, tests_ventes_et_avoirs,
                   tests_archive_et_verrous, tests_attestations_par_vagues,
-                  tests_inscrite_a_la_main, tests_miroir_debloque, tests_miroir_elargit,
+                  tests_inscrite_a_la_main, tests_miroir_debloque, tests_miroir_elargit, tests_recu_facture_avant_paiement,
                   tests_renvoi_apres_annulation, tests_mails_non_delivres,
                   tests_corriger_adresse, tests_listes_attente,
                   tests_signature_apres_envoi, tests_periode_du_ca,

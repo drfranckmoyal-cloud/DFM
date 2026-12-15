@@ -3187,8 +3187,15 @@ def _poser_recu(S, code, ligne, liste, rang, verse, du, solde):
     numero_facture = ""
     try:
         import factures as _reg
+        # LE REGISTRE RANGE LE NOM SOUS « client » — 15/12/2026. On lisait
+        # « client_nom », le nom de l'ARGUMENT de factures.enregistrer, que la
+        # fiche n'a jamais porte : aucun recu n'a donc jamais rappele sa
+        # facture. Un avoir porte le meme nom que la facture qu'il annule : il
+        # n'est pas la creance que le versement vient solder.
         for f in _reg.de_la_session(code) or []:
-            if (f.get("client_nom") or "").strip().lower() == nom_prenom.lower():
+            if f.get("nature") == "avoir" or f.get("avoir"):
+                continue
+            if (f.get("client") or f.get("client_nom") or "").strip().lower() == nom_prenom.lower():
                 numero_facture = f.get("numero") or ""
                 break
     except Exception:
@@ -3344,8 +3351,16 @@ def enregistrer_reglement(code):
     # SON ECHEC N'ANNULE RIEN. L'argent est encaisse et enregistre ; un PDF qui
     # ne se fabrique pas ne doit pas faire croire que le virement a ete perdu.
     # On le dit, et l'ecran le montre.
+    #
+    # SAUF QUAND LA FACTURE A PRECEDE LE PAIEMENT — 15/12/2026. Esthetique 360
+    # facture des la convention signee : la facture est « a regler », avec
+    # l'IBAN, et ne deviendra jamais acquittee. Lea BAADARANI a regle ses
+    # 6 000 EUR en un seul virement : sans recu, elle n'avait aucune piece qui
+    # dise qu'elle a paye — celle que reclame le FIF-PL pour rembourser.
     lien_recu, souci_recu = "", ""
-    if len(liste) > 1 or solde > 0:
+    _avant = bool((SESSIONS_MOD.FORMATIONS.get(S.get("formation") or "") or {})
+                  .get("facture_a_l_inscription"))
+    if len(liste) > 1 or solde > 0 or _avant:
         try:
             lien_recu, souci_recu = _poser_recu(S, code, cible, liste, len(liste),
                                                 verse, du, solde)
