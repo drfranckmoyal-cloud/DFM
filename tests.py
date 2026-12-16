@@ -1447,6 +1447,90 @@ def tests_recus_envoyes():
     verifier("la date d'envoi est posee sur le versement", '"recu_envoye"' in env)
 
 
+def tests_dossier_preuves_pieces():
+    """LE DOSSIER DE PREUVES MONTRE TOUTES LES PIECES — 16/12/2026.
+
+    Franck : « les recus n'apparaissent pas dans le dossier de preuve alors que
+    c'est important ». Manquaient aussi les factures remplacees et les avoirs,
+    la feuille d'emargement signee, et, en session client, la convention et la
+    facture du client — le dossier annoncait meme la convention « manquante ».
+    """
+    import suivi as _sv
+    import preuve as _pr
+    import sessions as _s
+    import factures as _f
+    print()
+    print("  LE DOSSIER DE PREUVES MONTRE TOUTES LES PIECES")
+    _isoler()
+    ligne = {"prenom": "Lea", "nom": "ESSAI", "mail": "lea@essai.test",
+             "lien_pdf": "https://essai.test/conv", "signe_le": "02/11/2026 10:00",
+             "lien_facture": "https://essai.test/F2", "facture_le": "16/11/2026",
+             "lien_attestation": "https://essai.test/att", "attestation_le": "20/11/2026",
+             "present": "oui", "horodateur": "01/11/2026 09:00:00",
+             "versements": _sv.versements_texte([
+                 {"le": "02/11/2026", "montant": "600", "mode": "Virement", "reference": "",
+                  "recu": "https://essai.test/r1", "recu_envoye": "02/11/2026 13:30"},
+                 {"le": "15/12/2026", "montant": "5400", "mode": "Virement", "reference": "",
+                  "recu": "https://essai.test/r2"}])}
+    registre = [
+        {"numero": "F2026-001", "client": "Lea ESSAI", "date": "02/11/2026",
+         "lien": "https://essai.test/F1", "remplacee_par": "F2026-002",
+         "motif_remplacement": "montant corrigé"},
+        {"numero": "F2026-002", "client": "Léa AUTRE", "date": "16/11/2026", "lien": "https://essai.test/X"},
+        {"numero": "F2026-003", "client": "lea  essai", "date": "16/11/2026",
+         "lien": "https://essai.test/F2", "remplace": "F2026-001"},
+        {"numero": "AV2026-001", "client": "Lea ESSAI", "date": "17/11/2026", "nature": "avoir",
+         "annule": "F2026-009", "lien": "https://essai.test/AV"}]
+    garde_reg, garde_client = _f.de_la_session, _s.est_client
+    try:
+        _f.de_la_session = lambda code: registre
+        _s.est_client = lambda code=None: False
+        etat = {"lien_emargement_signe": "https://essai.test/em", "emargement_signe_le": "05/11/2026 20:00"}
+        docs = _pr.documents_de("essai", {}, ligne, etat)
+        quoi = [d["quoi"] for d in docs]
+        verifier("les deux recus y sont", "Reçu du versement 1" in quoi and "Reçu du versement 2" in quoi, quoi)
+        r1 = next(d for d in docs if d["quoi"] == "Reçu du versement 1")
+        r2 = next(d for d in docs if d["quoi"] == "Reçu du versement 2")
+        verifier("avec leur montant et leur envoi",
+                 "600 €" in r1["note"] and "envoyé le 02/11/2026" in r1["note"]
+                 and "pas encore envoyé" in r2["note"], (r1, r2))
+        verifier("la facture remplacee reste, avec son histoire",
+                 any(d["quoi"] == "Facture F2026-001" and "remplacée par F2026-002" in d["note"] for d in docs))
+        verifier("la facture en vigueur une seule fois",
+                 sum(1 for d in docs if d["lien"] == "https://essai.test/F2") == 1, quoi)
+        verifier("l'avoir y est", "Avoir AV2026-001" in quoi, quoi)
+        verifier("la facture d'un autre n'y est pas", "Facture F2026-002" not in quoi, quoi)
+        verifier("la feuille d'emargement signee y est",
+                 "Feuille d'émargement signée" in quoi, quoi)
+        verifier("l'attestation et la convention aussi",
+                 "Attestation de formation" in quoi and "Convention signée" in quoi, quoi)
+
+        print("    une session client montre la convention et la facture du client")
+        _s.est_client = lambda code=None: True
+        S = {"convention_client_signee_lien": "https://essai.test/cc", "convention_client_signee_le": "03/08/2026 à 19h23",
+             "facture_client_lien": "https://essai.test/fc", "facture_client_numero": "F2026-011"}
+        quoi = [d["quoi"] for d in _pr.documents_de("essai", S, {"prenom": "A", "nom": "B"}, {})]
+        verifier("convention et facture du client",
+                 "Convention signée par le client" in quoi and "Facture au client F2026-011" in quoi, quoi)
+    finally:
+        _f.de_la_session, _s.est_client = garde_reg, garde_client
+
+    print("    le parcours se lit date par date")
+    p = _pr.parcours(ligne)
+    verifier("dans l'ordre des dates",
+             [j["quoi"] for j in p][:3] == ["Demande d'inscription reçue", "Convention signée",
+                                            "Versement 1 reçu (600 €, Virement)"], p)
+    verifier("l'envoi d'un recu y figure", any(j["quoi"] == "Reçu du versement 1 envoyé" for j in p), p)
+
+    print("    l'emargement manquant se signale apres la session, pas avant")
+    verifier("session passee", _pr.session_terminee({"date_debut": "2020-01-10"}))
+    verifier("session a venir", not _pr.session_terminee({"date_debut": "2099-01-10"}))
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "preuve.py"), encoding="utf-8").read()
+    verifier("le dossier l'ajoute aux pieces manquantes", "Feuille d'émargement signée\")" in src)
+    verifier("une inscription annulee ne reclame plus rien",
+             "if annule:\n        manques = []" in src)
+
+
 def tests_questionnaires_sans_action():
     """L'ENVOI DES QUESTIONNAIRES NE DEMANDE PLUS RIEN — 25/10/2026.
 
@@ -4485,7 +4569,7 @@ def main():
                   tests_lien_produit, tests_questionnaires_sans_action,
                   tests_guet_questionnaires, tests_alerte_a_compteur, tests_echecs_alternes, tests_codes_promo, tests_certificats, tests_objectifs_attestation, tests_mail_du_certificat, tests_certificats_a_imprimer, tests_accuse_selon_situation, tests_fiche_session_deux_presentations, tests_chrome_sans_restes, tests_date_limite_a_l_ecran, tests_rappel_reglement_cycle, tests_bilan_pedagogique, tests_reglements_sans_demandes, tests_mentions_et_presences, tests_sauvegarde_externe, tests_pre_dfm, tests_comptabilite, tests_ajout_apres_coup, tests_envois_retenus_et_rectificatives, tests_ventes_et_avoirs,
                   tests_archive_et_verrous, tests_attestations_par_vagues,
-                  tests_inscrite_a_la_main, tests_miroir_debloque, tests_miroir_elargit, tests_recu_facture_avant_paiement, tests_recus_envoyes,
+                  tests_inscrite_a_la_main, tests_miroir_debloque, tests_miroir_elargit, tests_recu_facture_avant_paiement, tests_recus_envoyes, tests_dossier_preuves_pieces,
                   tests_renvoi_apres_annulation, tests_mails_non_delivres,
                   tests_corriger_adresse, tests_listes_attente,
                   tests_signature_apres_envoi, tests_periode_du_ca,

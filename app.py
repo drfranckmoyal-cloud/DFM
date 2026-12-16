@@ -6928,16 +6928,14 @@ def _ap_dossier(mail):
             # La regle est dans suivi.montant_attendu, et nulle part ailleurs.
             du = _suivi.montant_attendu(d, S.get("tarif"))
             statut = _suivi.calculer_statut(d)
-            docs = []
-            if d.get("lien_pdf"):
-                docs.append({"nom": "Convention signée", "lien": d["lien_pdf"], "icone": "ti-file-check"})
-            if d.get("lien_facture"):
-                docs.append({"nom": "Facture", "lien": d["lien_facture"], "icone": "ti-receipt"})
-            if d.get("lien_attestation"):
-                docs.append({"nom": "Attestation", "lien": d["lien_attestation"], "icone": "ti-certificate"})
-            if _certificat_present(code, d):
-                import certificat as _cert
-                docs.append({"nom": "Certificat", "icone": "ti-award", "lien": _cert.lien(code, d)})
+            # LES MEMES PIECES QUE LE DOSSIER DE PREUVES — 16/12/2026 : recus,
+            # avoirs, emargement compris. Une seule liste, dans preuve.py.
+            import preuve as _preuve
+            try:
+                docs = [{"nom": x["quoi"], "lien": x["lien"], "icone": x["icone"]}
+                        for x in _preuve.documents_de(code, S, d) if x.get("lien")]
+            except Exception:
+                docs = []
             etapes = [
                 {"libelle": "Convention signée", "fait": bool(d.get("signe_le"))},
                 {"libelle": "Règlement reçu", "fait": bool(d.get("paiement_recu_le"))},

@@ -236,6 +236,222 @@ def formulaire(code_session, mail, type_):
     return base
 
 
+def _euros(x):
+    """6000 -> « 6 000 € », 877.5 -> « 877,50 € »."""
+    try:
+        import suivi as _su
+        x = _su.euros(x)
+    except Exception:
+        return str(x or "")
+    entier = abs(x - round(x)) < 0.005
+    t = ("{:,.0f}" if entier else "{:,.2f}").format(x)
+    return t.replace(",", " ").replace(".", ",") + " €"
+
+
+def session_terminee(S):
+    """Vrai si le dernier jour de la session est passe (jours.terminee)."""
+    try:
+        import jours as _jours
+        return bool(_jours.terminee(S or {}))
+    except Exception:
+        return False
+
+
+def _factures_de(code_session, ligne):
+    """Les factures et avoirs du registre au nom de cette personne, avec leur
+    histoire : remplacee, rectificative, annulee par un avoir."""
+    try:
+        import factures as _reg
+        registre = _reg.de_la_session(code_session) or []
+    except Exception:
+        return []
+    nom = " ".join(((ligne.get("prenom") or "") + " " + (ligne.get("nom") or "")).split()).lower()
+    if not nom:
+        return []
+    sortie = []
+    for f in registre:
+        client = " ".join(str(f.get("client") or f.get("client_nom") or "").split()).lower()
+        if client != nom:
+            continue
+        numero = f.get("numero") or ""
+        if f.get("nature") == "avoir":
+            quoi, icone = "Avoir %s" % numero, "ti-receipt-refund"
+            note = "annule la facture %s" % (f.get("annule") or "")
+            if f.get("motif"):
+                note += " — " + str(f["motif"])
+        else:
+            quoi, icone = "Facture %s" % numero, "ti-receipt"
+            if f.get("remplacee_par"):
+                note = "remplacée par %s" % f["remplacee_par"]
+                if f.get("motif_remplacement"):
+                    note += " — " + str(f["motif_remplacement"])
+            elif f.get("avoir"):
+                note = "annulée par l'avoir %s" % f["avoir"]
+            elif f.get("remplace"):
+                note = "remplace la facture %s" % f["remplace"]
+            else:
+                note = ""
+        sortie.append({"quoi": quoi, "quand": str(f.get("date") or "")[:10],
+                       "lien": f.get("lien") or "", "note": note, "icone": icone})
+    return sortie
+
+
+def documents_de(code_session, S, ligne, etat=None):
+    """TOUTES les pieces produites pour cette personne, dans l'ordre du parcours.
+
+    POURQUOI CETTE FONCTION — 16/12/2026, Franck : « les recus n'apparaissent
+    pas dans le dossier de preuve alors que c'est important ». Le dossier ne
+    montrait que quatre pieces lues sur la ligne de suivi : convention,
+    facture, attestation, certificat. Manquaient, alors que DFM les produit :
+    - les RECUS de chaque versement ;
+    - les factures REMPLACEES et les AVOIRS (seule la derniere facture restait) ;
+    - la FEUILLE D'EMARGEMENT signee, preuve de presence ;
+    - pour une session CLIENT, la convention signee par le client et sa
+      facture — le dossier annoncait meme « convention manquante ».
+
+    Chaque piece : {quoi, quand, lien, note, icone}. La fiche apprenant et le
+    dossier de preuves lisent la meme liste : elles ne peuvent plus diverger.
+    """
+    import sessions as _s
+    import suivi as _su
+    S = S or {}
+    client = _s.est_client(code_session)
+    docs = []
+
+    # LA CONVENTION
+    if client and (S.get("convention_client_signee_lien") or "").strip():
+        docs.append({"quoi": "Convention signée par le client",
+                     "quand": str(S.get("convention_client_signee_le") or "")[:10],
+                     "lien": S["convention_client_signee_lien"],
+                     "note": str(S.get("convention_client_signataire") or ""),
+                     "icone": "ti-file-check"})
+    if (ligne.get("lien_pdf") or "").strip():
+        docs.append({"quoi": "Convention signée", "quand": str(ligne.get("signe_le") or "")[:10],
+                     "lien": ligne["lien_pdf"], "note": "", "icone": "ti-file-check"})
+
+    # LES FACTURES, avec leur histoire
+    if client and (S.get("facture_client_lien") or "").strip():
+        docs.append({"quoi": "Facture au client %s" % (S.get("facture_client_numero") or ""),
+                     "quand": str(S.get("facture_client_le") or "")[:10],
+                     "lien": S["facture_client_lien"], "note": "une facture pour tout le groupe",
+                     "icone": "ti-receipt"})
+    factures = _factures_de(code_session, ligne)
+    lien_facture = (ligne.get("lien_facture") or "").strip()
+    if lien_facture and lien_facture not in [f["lien"] for f in factures]:
+        # Une facture d'avant le registre, ou un nom ecrit autrement : elle
+        # reste au dossier, sans son histoire.
+        factures.insert(0, {"quoi": "Facture", "quand": str(ligne.get("facture_le") or "")[:10],
+                            "lien": lien_facture, "note": "", "icone": "ti-receipt"})
+    docs.extend(factures)
+
+    # LES RECUS, un par versement
+    for rang, v in enumerate(_su.versements(ligne), 1):
+        if not (v.get("recu") or "").strip():
+            continue
+        envoye = (v.get("recu_envoye") or "").strip()
+        docs.append({"quoi": "Reçu du versement %d" % rang, "quand": str(v.get("le") or "")[:10],
+                     "lien": v["recu"],
+                     "note": "%s · %s" % (_euros(v.get("montant")),
+                                          ("envoyé le " + envoye[:10]) if envoye else "pas encore envoyé"),
+                     "icone": "ti-file-dollar"})
+
+    # LA PRESENCE
+    if etat is None:
+        try:
+            etat = _s.etat(code_session)
+        except Exception:
+            etat = {}
+    if (etat.get("lien_emargement_signe") or "").strip():
+        docs.append({"quoi": "Feuille d'émargement signée",
+                     "quand": str(etat.get("emargement_signe_le") or "")[:10],
+                     "lien": etat["lien_emargement_signe"],
+                     "note": "toute la session" + (" · présence pointée" if ligne.get("present") else ""),
+                     "icone": "ti-writing-sign"})
+
+    # LA FIN DE FORMATION
+    if (ligne.get("lien_attestation") or "").strip():
+        docs.append({"quoi": "Attestation de formation",
+                     "quand": str(ligne.get("attestation_le") or "")[:10],
+                     "lien": ligne["lien_attestation"],
+                     "note": ("envoyée le " + str(ligne.get("attestation_envoyee_le"))[:10])
+                             if ligne.get("attestation_envoyee_le") else "",
+                     "icone": "ti-certificate"})
+    # LE CERTIFICAT — 08/11/2026. Son lien Drive est dans l'index des documents,
+    # pas sur la ligne de suivi ; DFM le sert lui-meme si la copie Drive manque.
+    # Sa date est celle de sa fabrication.
+    try:
+        import certificat as _cert
+        import documents as _docs
+        import os as _os
+        from datetime import datetime as _dt
+        chemin = _docs.chemin(_docs.reference(code_session, "certificat", _cert.nom_fichier(ligne)))
+        if chemin:
+            docs.append({"quoi": "Certificat de fin de formation",
+                         "quand": _dt.fromtimestamp(_os.path.getmtime(chemin)).strftime("%d/%m/%Y"),
+                         "lien": _cert.lien(code_session, ligne), "note": "", "icone": "ti-award"})
+    except Exception:
+        pass
+    return docs
+
+
+# Les jalons du parcours, tels que la ligne de suivi les date. Les libelles
+# sont ceux du journal scelle, ou chacun a son entree.
+_JALONS = (
+    ("horodateur", "Demande d'inscription reçue"),
+    ("valide_le", "Demande validée"),
+    ("mail1_envoye_le", "Convention envoyée à la signature"),
+    ("relance_signature_le", "Relance pour la signature"),
+    ("signe_le", "Convention signée"),
+    ("mail2_envoye_le", "Mail de confirmation envoyé"),
+    ("relance_reglement_le", "Relance pour le règlement"),
+    ("facture_envoyee_le", "Facture envoyée"),
+    ("rappel_le", "Rappel J-20 envoyé (informations pratiques)"),
+    ("eval_init_le", "Évaluation d'entrée remplie"),
+    ("eval_fin_le", "Évaluation de sortie remplie"),
+    ("satisfaction_le", "Questionnaire de satisfaction rempli"),
+    ("attestation_envoyee_le", "Attestation envoyée"),
+    ("froid_le", "Évaluation à froid remplie"),
+    ("annulation_demandee_le", "Annulation demandée"),
+    ("annule_le", "Annulation validée"),
+)
+
+
+def _cle_date(texte):
+    from datetime import datetime
+    t = str(texte or "").strip()
+    for fmt, n in (("%d/%m/%Y %H:%M:%S", 19), ("%d/%m/%Y %H:%M", 16), ("%d/%m/%Y", 10)):
+        try:
+            return datetime.strptime(t[:n], fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def parcours(ligne):
+    """Le parcours de la personne, date par date : ce qu'elle a recu, signe,
+    rempli. Ce qui n'est pas date ne s'invente pas : il n'y figure pas."""
+    import suivi as _su
+    jalons = []
+    for champ, quoi in _JALONS:
+        valeur = str(ligne.get(champ) or "").strip()
+        quand = _cle_date(valeur)
+        if quand:
+            jalons.append({"quoi": quoi, "le": quand})
+    for rang, v in enumerate(_su.versements(ligne), 1):
+        quand = _cle_date(v.get("le"))
+        if quand:
+            jalons.append({"quoi": "Versement %d reçu (%s%s)" % (
+                rang, _euros(v.get("montant")),
+                ", " + v["mode"] if v.get("mode") else ""), "le": quand})
+        envoi = _cle_date(v.get("recu_envoye"))
+        if envoi:
+            jalons.append({"quoi": "Reçu du versement %d envoyé" % rang, "le": envoi})
+    # PAR JOUR, et dans l'ordre logique au sein d'un jour : un versement saisi
+    # sans heure ne doit pas passer avant la signature du matin.
+    jalons.sort(key=lambda j: j["le"].date())
+    return [{"quoi": j["quoi"], "quand": j["le"].strftime("%d/%m/%Y")} for j in jalons]
+
+
 def dossier(code_session, mail):
     """Tout ce qui prouve le parcours d'une personne sur une session.
 
@@ -317,32 +533,20 @@ def dossier(code_session, mail):
 
     a = {t: any(p["type"] == t for p in pieces) for t in ("init", "fin", "satisfaction", "froid")}
 
-    documents = []
-    for cle_lien, cle_date, quoi in (
-            ("lien_pdf", "signe_le", "Convention signée"),
-            ("lien_facture", "facture_le", "Facture"),
-            ("lien_attestation", "attestation_le", "Attestation de formation")):
-        if (ligne.get(cle_lien) or "").strip():
-            documents.append({"quoi": quoi, "quand": (ligne.get(cle_date) or "")[:10],
-                              "lien": ligne[cle_lien]})
-    # LE CERTIFICAT — 08/11/2026. Son lien Drive est dans l'index des documents,
-    # pas sur la ligne de suivi ; DFM le sert lui-meme si la copie Drive manque.
-    # Sa date est celle de sa fabrication.
     try:
-        import certificat as _cert
-        import documents as _docs
-        import os as _os
-        from datetime import datetime as _dt
-        chemin = _docs.chemin(_docs.reference(code_session, "certificat", _cert.nom_fichier(ligne)))
-        if chemin:
-            documents.append({"quoi": "Certificat de fin de formation",
-                              "quand": _dt.fromtimestamp(_os.path.getmtime(chemin)).strftime("%d/%m/%Y"),
-                              "lien": _cert.lien(code_session, dict(ligne, mail=ligne.get("mail") or mail))})
+        etat = _s.etat(code_session) or {}
     except Exception:
-        pass
+        etat = {}
+    documents = documents_de(code_session, S, dict(ligne, mail=ligne.get("mail") or mail), etat)
+    annule = bool(str(ligne.get("annule_le") or "").strip())
 
     manques = []
-    if not (ligne.get("lien_pdf") or "").strip():
+    # UNE SESSION CLIENT n'a pas de convention par personne : c'est le client
+    # qui signe pour le groupe. Le dossier l'annoncait « manquante » a tort.
+    if _s.est_client(code_session):
+        if not (S.get("convention_client_signee_lien") or "").strip():
+            manques.append("Convention signée par le client")
+    elif not (ligne.get("lien_pdf") or "").strip():
         manques.append("Convention signée")
     if not a["init"]:
         manques.append("Évaluation d'entrée")
@@ -352,6 +556,16 @@ def dossier(code_session, mail):
         manques.append("Questionnaire de satisfaction")
     if not (ligne.get("lien_attestation") or "").strip():
         manques.append("Attestation")
+    # LA PREUVE DE PRESENCE — 16/12/2026. Exigee des que la session est passee :
+    # avant, son absence est normale.
+    if (session_terminee(S) and not annule
+            and not (etat.get("lien_emargement_signe") or "").strip()):
+        manques.append("Feuille d'émargement signée")
+    # UNE INSCRIPTION ANNULEE n'attend plus aucune piece de formation : le
+    # dossier reclamait evaluations et attestation a quelqu'un qui n'est pas
+    # venu. Ce qui prouve, c'est l'annulation elle-meme, et l'avoir.
+    if annule:
+        manques = []
 
     nom = ((ligne.get("prenom") or "") + " " + (ligne.get("nom") or "")).strip()
     return {
@@ -360,6 +574,9 @@ def dossier(code_session, mail):
         "mail": ligne.get("mail") or mail,
         "fonction": ligne.get("fonction") or "",
         "pieces": pieces, "documents": documents, "manques": manques,
+        "parcours": parcours(ligne),
+        "annule": str(ligne.get("annule_le") or "").strip()[:10],
+        "accessibilite": str(ligne.get("pmr") or "").strip(),
         # Le recap detaille n'existe qu'avec une evaluation de sortie : y
         # renvoyer sans elle menerait a une page 404.
         "recap": ("/session/%s/recap/%s" % (code_session, ligne.get("mail") or mail))

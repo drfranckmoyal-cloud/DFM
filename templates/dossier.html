@@ -21,6 +21,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}
 td{padding:7px 0;border-bottom:1px solid #eef0f5;vertical-align:top}
 tr:last-child td{border-bottom:none}
 .droite{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:#5b6172}
+.doc-note{color:#5b6172;font-size:11.5px;padding-left:12px}
 a{color:#2a5fd6}
 .q{border-left:3px solid #d1d5e0;padding:2px 0 2px 14px;margin-bottom:15px;page-break-inside:avoid}
 .q-n{font-size:10px;color:#8a90a2;text-transform:uppercase;letter-spacing:.5px}
@@ -75,16 +76,21 @@ a{color:#2a5fd6}
       {% if d.fonction %}<span>{{ d.fonction }}</span>{% endif %}
       {% if d.session.date_texte %}<span>{{ d.session.date_texte }}</span>{% endif %}
       {% if d.session.lieu %}<span>{{ d.session.lieu }}</span>{% endif %}
+      {% if d.accessibilite %}<span>Accessibilité déclarée à l'inscription&nbsp;: {{ d.accessibilite }}</span>{% endif %}
     </div>
   </div>
 
-  {% if d.manques %}
+  {% if d.annule %}
+  <div class="note"><b>Inscription annulée le {{ d.annule }}.</b> Aucune pièce de formation
+    n'est attendue&nbsp;; le dossier garde ce qui a été produit avant l'annulation.</div>
+  {% elif d.manques %}
   <div class="manque"><b>Dossier incomplet.</b> Il manque&nbsp;: {{ d.manques|join(', ') }}.
     Ces pièces sont attendues en contrôle&nbsp;; leur absence ici signifie qu'elles
     n'existent pas encore dans DFM, pas qu'elles ont été perdues.</div>
   {% else %}
   <div class="complet"><b>Dossier complet.</b> Convention signée, évaluations d'entrée
-    et de sortie, satisfaction et attestation sont réunies.</div>
+    et de sortie, satisfaction, attestation{% if d.documents|selectattr('quoi', 'equalto', "Feuille d'émargement signée")|list %}
+    et feuille d'émargement signée{% endif %} sont réunies.</div>
   {% endif %}
 
   {% if d.pieces %}
@@ -106,12 +112,24 @@ a{color:#2a5fd6}
     {% for x in d.documents %}
     <tr>
       <td><a href="{{ x.lien }}" target="_blank" rel="noopener">{{ x.quoi }}</a></td>
+      <td class="doc-note">{{ x.note or '' }}</td>
       <td class="droite">{{ x.quand or '—' }}</td>
     </tr>
     {% endfor %}
   </table>
   {% else %}
   <div class="note">Aucun document produit pour cette personne.</div>
+  {% endif %}
+
+  {% if d.parcours %}
+  {# LE PARCOURS, DATE PAR DATE — 16/12/2026. Ce que la personne a recu, signe,
+     rempli, tel que DFM l'a date. Chaque ligne a son entree au journal scelle. #}
+  <h2>Le parcours, date par date</h2>
+  <table>
+    {% for j in d.parcours %}
+    <tr><td>{{ j.quoi }}</td><td class="droite">{{ j.quand }}</td></tr>
+    {% endfor %}
+  </table>
   {% endif %}
 
   {% for p in d.pieces %}
