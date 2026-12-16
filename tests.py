@@ -1381,6 +1381,72 @@ def tests_recu_facture_avant_paiement():
     verifier("et ne prend pas un avoir pour la facture", '== "avoir"' in poser)
 
 
+def tests_recus_envoyes():
+    """LE RECU PART TOUT SEUL — 16/12/2026, demande de Franck.
+
+    Un recu etait fabrique, range, puis plus rien : il ne partait que si
+    quelqu'un pensait a l'envoyer. Lea BAADARANI avait regle 6 000 EUR sans
+    rien recevoir. Il part maintenant au passage qui suit le versement.
+    """
+    import suivi as _sv
+    import recu as _rc
+    import mails as _m
+    import retenues as _rt
+    print()
+    print("  LE RECU PART TOUT SEUL")
+    _isoler()
+    ici = os.path.dirname(os.path.abspath(__file__))
+
+    print("    la date d'envoi se range sur le versement, sans rien casser")
+    v1 = {"le": "02/11/2026", "montant": "2000", "mode": "Virement",
+          "reference": "R1", "recu": "https://drive.google.com/file/d/AAA/view"}
+    ancienne = "02/11/2026 | 2000 | Virement | R1 | https://drive.google.com/file/d/AAA/view"
+    verifier("une cellule sans envoi s'ecrit comme avant",
+             _sv.versements_texte([v1]) == ancienne, _sv.versements_texte([v1]))
+    relu = _sv.versements({"versements": ancienne})[0]
+    verifier("une cellule d'avant se relit, envoi vide", relu.get("recu_envoye") == "", relu)
+    envoye = _sv.versements({"versements": _sv.versements_texte(
+        [dict(v1, recu_envoye="16/12/2026 08:31")])})[0]
+    verifier("la date d'envoi revient a la relecture",
+             envoye["recu_envoye"] == "16/12/2026 08:31" and envoye["recu"] == v1["recu"], envoye)
+
+    print("    qui recoit un recu")
+    base_l = dict(prenom="Lea", nom="ESSAI", mail="lea@essai.test", montant_du="6000")
+    attend = dict(base_l, versements=_sv.versements_texte([v1]))
+    parti = dict(base_l, mail="b@essai.test",
+                 versements=_sv.versements_texte([dict(v1, recu_envoye="02/11/2026 13:30")]))
+    sans = dict(base_l, mail="c@essai.test", versements=_sv.versements_texte([dict(v1, recu="")]))
+    invite = dict(attend, mail="d@essai.test", invite_le="01/11/2026")
+    choisis = _rc.a_envoyer([attend, parti, sans, invite])
+    verifier("seul le recu etabli et pas encore parti",
+             [(l["mail"], r) for l, r, _ in choisis] == [("lea@essai.test", 1)],
+             [(l["mail"], r) for l, r, _ in choisis])
+
+    print("    le mail du recu dit le bon reste")
+    S = dict(FICHE, tarif="6000")
+    deux = dict(base_l, versements=_sv.versements_texte(
+        [v1, dict(v1, le="15/12/2026", montant="4000", reference="R2")]))
+    h1 = _m.rendre(_m.pour_formation("", "recu"),
+                   _m.contexte(S, deux, _m.versement_contexte(S, deux, 1)))["html"]
+    verifier("l'acompte de 2 000 annonce 4 000 restants",
+             "2 000" in h1 and "4 000" in h1 and "compte est sold" not in h1)
+    h2 = _m.rendre(_m.pour_formation("", "recu"),
+                   _m.contexte(S, deux, _m.versement_contexte(S, deux, 2)))["html"]
+    verifier("le dernier versement dit le compte solde",
+             "4 000" in h2 and "compte est sold" in h2 and "Il reste" not in h2)
+    verifier("aucune balise oubliee", "{{" not in h1 + h2)
+
+    print("    il part au passage, apres les factures, et se retient")
+    dfm_src = open(os.path.join(ici, "dfm.py"), encoding="utf-8").read()
+    verifier("l'etape existe, juste apres l'envoi des factures",
+             dfm_src.index('"envoyer_recus.py"') > dfm_src.index('"envoyer_facture.py"')
+             and dfm_src.index('"envoyer_recus.py"') < dfm_src.index('"generer_attestations.py"'))
+    env = open(os.path.join(ici, "envoyer_recus.py"), encoding="utf-8").read()
+    verifier("un recu peut etre retenu", "recu" in _rt.QUOI and '"recu")' in env)
+    verifier("une facture retenue retient aussi son recu", '"facture")' in env)
+    verifier("la date d'envoi est posee sur le versement", '"recu_envoye"' in env)
+
+
 def tests_questionnaires_sans_action():
     """L'ENVOI DES QUESTIONNAIRES NE DEMANDE PLUS RIEN — 25/10/2026.
 
@@ -4419,7 +4485,7 @@ def main():
                   tests_lien_produit, tests_questionnaires_sans_action,
                   tests_guet_questionnaires, tests_alerte_a_compteur, tests_echecs_alternes, tests_codes_promo, tests_certificats, tests_objectifs_attestation, tests_mail_du_certificat, tests_certificats_a_imprimer, tests_accuse_selon_situation, tests_fiche_session_deux_presentations, tests_chrome_sans_restes, tests_date_limite_a_l_ecran, tests_rappel_reglement_cycle, tests_bilan_pedagogique, tests_reglements_sans_demandes, tests_mentions_et_presences, tests_sauvegarde_externe, tests_pre_dfm, tests_comptabilite, tests_ajout_apres_coup, tests_envois_retenus_et_rectificatives, tests_ventes_et_avoirs,
                   tests_archive_et_verrous, tests_attestations_par_vagues,
-                  tests_inscrite_a_la_main, tests_miroir_debloque, tests_miroir_elargit, tests_recu_facture_avant_paiement,
+                  tests_inscrite_a_la_main, tests_miroir_debloque, tests_miroir_elargit, tests_recu_facture_avant_paiement, tests_recus_envoyes,
                   tests_renvoi_apres_annulation, tests_mails_non_delivres,
                   tests_corriger_adresse, tests_listes_attente,
                   tests_signature_apres_envoi, tests_periode_du_ca,

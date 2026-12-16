@@ -94,3 +94,46 @@ def fabriquer(*args, **kwargs):
     """Les octets du PDF. Memes arguments que pour()."""
     import pdf as _pdf
     return _pdf.depuis_html(html(pour(*args, **kwargs)))
+
+
+def a_envoyer(lignes):
+    """Les recus etablis et pas encore partis : [(ligne, rang, versement)].
+
+    RECU ENVOYE TOUT SEUL — 16/12/2026, demande de Franck : « il faut regler ce
+    probleme dans DFM pour que ca ne se reproduise plus ». Un recu etait
+    fabrique et range, puis plus rien : il ne partait que si quelqu'un pensait
+    a l'envoyer. Lea BAADARANI avait regle ses 6 000 EUR sans rien recevoir.
+
+    « rang » compte a partir de 1, comme la reference du recu. Un invite n'a
+    rien a recevoir, meme si un versement a ete saisi par erreur.
+    """
+    import suivi as _suivi
+    sortie = []
+    for l in lignes or []:
+        if str(l.get("invite_le") or "").strip():
+            continue
+        if not str(l.get("mail") or "").strip():
+            continue
+        for rang, v in enumerate(_suivi.versements(l), 1):
+            if (v.get("recu") or "").strip() and not (v.get("recu_envoye") or "").strip():
+                sortie.append((l, rang, v))
+    return sortie
+
+
+def octets(lien):
+    """Le PDF d'un recu, depuis le lien garde sur le versement. None si perdu.
+
+    Deux formes de lien : l'adresse Drive quand la copie est partie, la
+    reference locale (« /document?ref=… ») sinon. Les deux se relisent en
+    local d'abord.
+    """
+    import documents
+    lien = str(lien or "")
+    if lien.startswith("/document?ref="):
+        from urllib.parse import unquote
+        p = documents.chemin(unquote(lien.split("=", 1)[1]))
+        if p:
+            with open(p, "rb") as f:
+                return f.read()
+        return None
+    return documents.depuis_lien(lien)

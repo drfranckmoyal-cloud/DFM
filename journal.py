@@ -519,6 +519,7 @@ PHRASES = {
     "Mail file d'attente envoyé": "Mail de file d'attente envoyé à {p} · {f}",
     "Facture générée": "Facture de {p} générée · {f}",
     "Facture envoyée": "Facture envoyée à {p} · {f}",
+    "Reçu envoyé": "Reçu de versement envoyé à {p} · {f}",
     "Attestation envoyée": "Attestation envoyée à {p} · {f}",
     # Le certificat et le mail du lendemain — 08/11/2026.
     "Certificat généré": "Certificat de {p} généré · {f}",
@@ -683,6 +684,7 @@ STYLES = {
     "Règlement reçu": ("ti-building-bank", "#0f9e6a", "#eafaf3", "reglements"),
     "Facture générée": ("ti-file-invoice", "#0f9e6a", "#eafaf3", "reglements"),
     "Facture envoyée": ("ti-send", "#4f7ef8", "#eef3fe", "reglements"),
+    "Reçu envoyé": ("ti-receipt", "#0f9e6a", "#eafaf3", "reglements"),
     "Attestation générée": ("ti-certificate", "#7c5bf7", "#f0eefe", "formation"),
     "Attestation envoyée": ("ti-send", "#7c5bf7", "#f0eefe", "formation"),
     "Certificat généré": ("ti-award", "#7c5bf7", "#f0eefe", "formation"),

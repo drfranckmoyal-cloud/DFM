@@ -178,6 +178,9 @@ ETAPES = [
     ("Envoi des rappels J-20", "envoyer_rappel.py", False),
     ("Generation des factures", "generer_factures.py", False),
     ("Envoi des factures", "envoyer_facture.py", False),
+    # LE RECU DE CHAQUE VERSEMENT — 16/12/2026. Apres les factures : le recu
+    # rappelle le numero de la facture, qui doit etre partie avant lui.
+    ("Envoi des recus", "envoyer_recus.py", False),
     ("Generation des attestations", "generer_attestations.py", False),
     # Le certificat, pour les formations qui en ont un modele. Il ne part pas
     # seul : il accompagne l'attestation. Voir certificat.py.

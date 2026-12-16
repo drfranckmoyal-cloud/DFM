@@ -25,7 +25,7 @@ from datetime import datetime
 
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
 FICHIER = os.path.join(DOSSIER, "retenues.json")
-QUOI = ("facture", "attestation")
+QUOI = ("facture", "attestation", "recu")
 
 
 def _cle(mail):

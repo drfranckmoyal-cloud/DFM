@@ -268,7 +268,12 @@ def montant_attendu(ligne, tarif_session=None):
 # eux, la liste existe sans avoir jamais ete ecrite.
 SEPARATEUR_VERSEMENT = "\n"
 SEPARATEUR_CHAMP = " | "
-CHAMPS_VERSEMENT = ("le", "montant", "mode", "reference", "recu")
+CHAMPS_VERSEMENT = ("le", "montant", "mode", "reference", "recu", "recu_envoye")
+# « recu_envoye » — 16/12/2026 : la date ou le recu de ce versement est parti
+# chez la personne (envoyer_recus.py). Il est ECRIT A LA SUITE des cinq autres
+# et omis tant qu'il est vide : les cellules d'avant se relisent telles
+# quelles, et une cellule sans envoi s'ecrit exactement comme avant.
+_CHAMPS_TOUJOURS = 5
 
 
 def _propre(valeur):
@@ -299,7 +304,7 @@ def versements(ligne):
                  "montant": str(ligne.get("montant_recu") or "").strip(),
                  "mode": (ligne.get("mode_paiement") or "").strip(),
                  "reference": (ligne.get("reference_paiement") or "").strip(),
-                 "recu": ""}]
+                 "recu": "", "recu_envoye": ""}]
     liste = []
     for rangee in brut.split(SEPARATEUR_VERSEMENT):
         if not rangee.strip():
@@ -312,9 +317,12 @@ def versements(ligne):
 
 def versements_texte(liste):
     """La cellule a ecrire, depuis une liste de versements."""
-    return SEPARATEUR_VERSEMENT.join(
-        SEPARATEUR_CHAMP.join(_propre((v or {}).get(c, "")) for c in CHAMPS_VERSEMENT)
-        for v in (liste or []))
+    def rangee(v):
+        valeurs = [_propre((v or {}).get(c, "")) for c in CHAMPS_VERSEMENT]
+        while len(valeurs) > _CHAMPS_TOUJOURS and not valeurs[-1]:
+            valeurs.pop()
+        return SEPARATEUR_CHAMP.join(valeurs)
+    return SEPARATEUR_VERSEMENT.join(rangee(v) for v in (liste or []))
 
 
 def total_verse(ligne):

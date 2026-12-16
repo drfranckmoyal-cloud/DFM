@@ -49,6 +49,12 @@ USAGES = {
     "facture-a-regler": {"nom": "Facture à régler",
                 "quand": "Part avec la facture quand elle précède le règlement",
                 "icone": "ti-file-euro", "couleur": "#d4890a"},
+    # LE RECU DE CHAQUE VERSEMENT — 16/12/2026. Il etait fabrique et range,
+    # puis ne partait que si quelqu'un y pensait. Il part desormais au passage
+    # suivant l'enregistrement du versement : le temps de corriger une saisie.
+    "recu": {"nom": "Reçu de versement",
+             "quand": "Part avec le reçu, au passage de 8 h 30 ou 13 h 30 qui suit l'enregistrement d'un versement",
+             "icone": "ti-receipt", "couleur": "#0f9e6a"},
     "attestation": {"nom": "Attestation de formation",
                     "quand": "Part à la clôture, après validation manuelle",
                     "icone": "ti-certificate", "couleur": "#4f7ef8"},
@@ -138,6 +144,14 @@ BALISES = [
         ("lien_reclamation", "Lien vers la page de réclamation",
          "https://exemple.test/reclamation.html"),
         ("delai_reclamation", "Délai de réponse annoncé, en jours", "15"),
+    ]),
+    # LE VERSEMENT DONT ON ENVOIE LE RECU — 16/12/2026. Hors du mail du recu,
+    # elles valent le dernier versement de la personne.
+    ("Règlement", [
+        ("montant_versement", "Montant du versement", "2 000"),
+        ("versement_le", "Date du versement", "15/12/2026"),
+        ("reste_a_regler", "Reste à régler, vide si le compte est soldé", "4 000"),
+        ("compte_solde", "« 1 » si le compte est soldé, vide sinon", "1"),
     ]),
     ("Particulier", [
         ("delai_reglement", "Délai de règlement en jours", "20"),
@@ -368,6 +382,8 @@ DEFAUTS = {
                 "objet": "Votre inscription · {{formation}}"},
  "facture-a-regler": {"titre": "Facture à régler — texte d'origine",
                 "objet": "Ta facture · {{titre_formation}}"},
+ "recu": {"titre": "Reçu de versement — texte d'origine",
+          "objet": "Ton reçu · {{titre_formation}}"},
 }
 TYPES_BLOCS = {
     "texte": {"nom": "Paragraphe", "icone": "ti-align-left",
@@ -761,6 +777,17 @@ BLOCS_DEFAUTS = {
   {"type": "texte", "contenu": "Elle porte le montant convenu, **{{tarif}} €**, TVA non applicable. Elle n'est pas encore acquittée : c'est ton règlement qui la soldera."},
   {"type": "encadre", "ton": "bleu", "contenu": "**Par virement**\nIBAN : {{iban}}\nBIC : {{bic}}\nAu nom de : {{organisme}}\nMotif : {{formation}} + ton nom"},
   {"type": "texte", "contenu": "Chaque versement que tu feras donnera lieu à un reçu ; la facture, elle, reste celle-ci et ne change pas."},
+  {"type": "texte", "contenu": "En cas de question, réponds simplement à ce mail."},
+  {"type": "signature", "contenu": "Bonne journée,\n**{{signature}}, {{marque}}**"},
+ ],
+ # LE RECU — 16/12/2026. Au tutoiement, comme la facture a regler dont il est
+ # la suite. Deux encadres exclusifs : le compte solde, ou ce qu'il reste.
+ "recu": [
+  {"type": "texte", "contenu": "Bonjour **{{prenom}}**,"},
+  {"type": "texte", "contenu": "Nous avons bien reçu ton versement de **{{montant_versement}} €** du {{versement_le}} pour la formation **« {{titre_formation}} »**. Merci !"},
+  {"type": "encadre", "ton": "vert", "si": "compte_solde", "contenu": "**Ton compte est soldé** : la totalité de la somme a été réglée, aucun autre versement n'est attendu."},
+  {"type": "encadre", "ton": "bleu", "si": "reste_a_regler", "contenu": "Il reste **{{reste_a_regler}} €** à régler, avant le début du dernier module."},
+  {"type": "texte", "contenu": "Tu trouveras ci-joint **ton reçu**. Il atteste ce paiement ; ta facture, elle, reste celle que tu as déjà reçue."},
   {"type": "texte", "contenu": "En cas de question, réponds simplement à ce mail."},
   {"type": "signature", "contenu": "Bonne journée,\n**{{signature}}, {{marque}}**"},
  ],
@@ -1269,10 +1296,46 @@ def contexte(S, ligne=None, extras=None):
     except Exception:
         c["lien_reclamation"] = ""
     c["delai_reclamation"] = n(S.get("reclamations_delai")).strip() or "15"
+    # LE VERSEMENT DU RECU — 16/12/2026. Par defaut, le dernier de la personne ;
+    # l'envoi des recus passe celui dont il s'agit en « extras ». Les quatre
+    # cles existent TOUJOURS, meme vides : « si: compte_solde » ne retire son
+    # encadre que si la cle est connue du contexte (voir _bloc_retenu).
+    c.update(versement_contexte(S, ligne))
     for cle, valeur in (extras or {}).items():
         if valeur is not None:
             c[cle] = str(valeur)
     return c
+def _euros_texte(x):
+    """6000 -> « 6 000 », 877.5 -> « 877,50 » : comme sur le recu."""
+    entier = abs(x - round(x)) < 0.005
+    t = ("{:,.0f}" if entier else "{:,.2f}").format(x)
+    return t.replace(",", " ").replace(".", ",")
+
+
+def versement_contexte(S, ligne, rang=None):
+    """Les balises d'un versement : celui de rang `rang` (1 = le premier), ou le
+    dernier. Le reste et le solde se comptent JUSQU'A ce versement compris :
+    le recu d'un acompte de novembre dit ce qui restait en novembre."""
+    vide = {"montant_versement": "", "versement_le": "", "reste_a_regler": "",
+            "compte_solde": ""}
+    try:
+        import suivi as _suivi
+        liste = _suivi.versements(ligne or {})
+        if not liste:
+            return vide
+        rang = rang or len(liste)
+        v = liste[rang - 1]
+        verse = sum(_suivi.euros(x.get("montant")) for x in liste[:rang])
+        du = _suivi.montant_attendu(ligne, (S or {}).get("tarif"))
+        reste = max(0.0, du - verse)
+        return {"montant_versement": _euros_texte(_suivi.euros(v.get("montant"))),
+                "versement_le": str(v.get("le") or "")[:10],
+                "reste_a_regler": _euros_texte(reste) if reste > 0.005 else "",
+                "compte_solde": "" if reste > 0.005 else "1"}
+    except Exception:
+        return vide
+
+
 def _lien_paiement(S, ligne):
     try:
         import codes_promo

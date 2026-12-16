@@ -1574,7 +1574,9 @@ function regDessiner(message){
          + " €</b><span>" + regEchappe(v.le) + " · " + regEchappe(v.mode || "—") + "</span>"
          + (v.reference ? "<em>" + regEchappe(v.reference) + "</em>" : "") + "</div>"
          + (v.recu ? "<a class=\"reg-recu\" href=\"" + regEchappe(v.recu)
-                   + "\" target=\"_blank\" title=\"Le reçu de ce versement\"><i class=\"ti ti-file-text\"></i></a>" : "")
+                   + "\" target=\"_blank\" title=\"Le reçu de ce versement — "
+                   + (v.recu_envoye ? "envoyé le " + regEchappe(v.recu_envoye) : "il partira au prochain passage, 8 h 30 ou 13 h 30")
+                   + "\"><i class=\"ti ti-file-text\"></i></a>" : "")
          + "<button type=\"button\" class=\"cor-btn\" title=\"Retirer ce versement saisi par erreur\" onclick=\"regRetirer(" + (i + 1) + ")\"><i class=\"ti ti-eraser\" style=\"font-size:11px\"></i></button></div>";
     });
     h += "</div>";
