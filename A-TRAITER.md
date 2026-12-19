@@ -333,3 +333,27 @@ branchement facultatif. **Ce n'est pas un détail à glisser entre deux correcti
 Rappel de l'échéance : l'application OAuth est en mode « Test », **le jeton meurt
 tous les sept jours**. Les 14 appels protégés se dégradent proprement ; les
 autres méritent d'être regardés un par un.
+
+---
+
+## Espace apprenants — lot 1 construit le 19-20/12/2026, PAS ENCORE EN LIGNE
+
+Franck : *« crée un espace pour les apprenants avec identifiants ; vidéos, PDF à
+télécharger »*. Ses choix : identifiants créés par DFM, l'apprenant ne voit que
+SA formation (deux formations : les deux), vidéos YouTube « non répertoriées »,
+accès sans limite de durée.
+
+**Fait (Mac seulement)** : `espace.py`, `espace_routes.py`, gabarits `espace_*.html`,
+menu « Espace apprenants », champ de fiche « Couleur de l'espace apprenants »
+(le site Smileclub est en bleu `#244bcc`, la couleur de repérage de DFM est l'orange),
+39 contrôles dans `tests.py`. Droit d'accès = inscription confirmée (mail 2 parti),
+non annulée ; une annulation referme l'accès d'elle-même.
+
+**Reste, chaque étape sur feu vert de Franck** :
+1. Déployer (`deployer.sh`) et renseigner `#244bcc` dans la fiche Smileclub.
+2. Déposer les vrais contenus ; puis, avant le premier « Envoyer les identifiants »,
+   annoncer à Franck le nombre exact d'anciens apprenants concernés.
+3. Envois automatiques des identifiants aux nouveaux inscrits (pas encore branchés :
+   aujourd'hui seul le bouton les envoie).
+4. Lien « Espace apprenants » sur smileclubformations.com ; éventuellement une
+   adresse à son nom (sous-domaine + `DFM_ESPACE_ADRESSE`).
