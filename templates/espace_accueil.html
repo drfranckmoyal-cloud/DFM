@@ -1,0 +1,14 @@
+{% extends "espace_base.html" %}
+{% block titre %}Vos formations{% endblock %}
+{% block corps %}
+<h1>{% if prenom %}Bonjour {{ prenom }}{% else %}Bonjour{% endif %}</h1>
+<p class="chapo">Choisissez une formation.</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px">
+{% for f in formations %}
+  <a class="carte" href="{{ racine }}/formation/{{ f.code }}" style="text-decoration:none;color:inherit;display:block">
+    <div style="font-weight:700;font-size:1.1rem">{{ f.nom }}</div>
+    <div style="color:var(--doux);font-size:14px;margin-top:6px">{{ f.nombre }} contenu{{ 's' if f.nombre > 1 }}</div>
+  </a>
+{% endfor %}
+</div>
+{% endblock %}

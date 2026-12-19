@@ -1,0 +1,22 @@
+{% extends "espace_base.html" %}
+{% block titre %}Recevoir un lien{% endblock %}
+{% block corps %}
+<div class="carte etroit">
+  <h1>Recevoir un lien</h1>
+  {% if envoye %}
+  <div class="bien">Si l'adresse <b>{{ mail }}</b> correspond à une inscription, un e-mail vient de
+    partir avec un lien pour choisir votre mot de passe. Pensez à regarder dans les indésirables.</div>
+  <p class="aide"><a href="{{ racine }}/">Revenir à la connexion</a></p>
+  {% else %}
+  <p class="chapo" style="margin-bottom:6px">Indiquez l'adresse e-mail utilisée pour votre inscription :
+    vous recevrez un lien pour choisir votre mot de passe.</p>
+  <form method="post" action="{{ racine }}/lien">
+    <label for="mail">Adresse e-mail</label>
+    <input id="mail" name="mail" type="email" value="{{ mail }}" required autocomplete="username" autofocus>
+    <button class="bouton" type="submit">Recevoir le lien</button>
+    {% if souci %}<div class="souci">{{ souci }}</div>{% endif %}
+  </form>
+  <p class="aide"><a href="{{ racine }}/">Revenir à la connexion</a></p>
+  {% endif %}
+</div>
+{% endblock %}

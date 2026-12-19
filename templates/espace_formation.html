@@ -1,0 +1,48 @@
+{% extends "espace_base.html" %}
+{% block titre %}{{ nom }}{% endblock %}
+{% block corps %}
+<style>
+.liste{display:grid;gap:18px}
+.el{background:#fff;border:1px solid var(--trait);border-radius:16px;overflow:hidden}
+.el .txt{padding:18px 22px}
+.el h2{font-size:1.15rem;margin:0 0 4px}
+.el p{margin:0;color:var(--doux);font-size:15px;white-space:pre-line}
+.genre{display:inline-block;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--c);margin-bottom:6px}
+.video{position:relative;aspect-ratio:16/9;background:#111}
+.video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.ligne{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.ligne .txt{flex:1;min-width:220px}
+.ligne .act{padding:0 22px 18px}
+.petit{display:inline-block;padding:10px 18px;border-radius:10px;background:var(--c);color:#fff;
+  text-decoration:none;font-weight:600;font-size:15px;white-space:nowrap}
+.vide{color:var(--doux)}
+</style>
+{% if plusieurs %}<p style="margin:0 0 10px;font-size:14px"><a href="{{ racine }}/">← Toutes vos formations</a></p>{% endif %}
+<h1>{{ nom }}</h1>
+<p class="chapo">{% if prenom %}Bonjour {{ prenom }}. {% endif %}Revoyez les vidéos et téléchargez les documents quand vous le souhaitez.</p>
+<div class="liste">
+{% for c in contenus %}
+  {% if c.genre == 'video' %}
+  <div class="el">
+    <div class="video"><iframe src="https://www.youtube-nocookie.com/embed/{{ c.youtube }}?rel=0&modestbranding=1"
+      title="{{ c.titre }}" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+      allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+    <div class="txt"><span class="genre">Vidéo</span><h2>{{ c.titre }}</h2>{% if c.description %}<p>{{ c.description }}</p>{% endif %}</div>
+  </div>
+  {% elif c.genre == 'pdf' %}
+  <div class="el ligne">
+    <div class="txt"><span class="genre">Document PDF</span><h2>{{ c.titre }}</h2>{% if c.description %}<p>{{ c.description }}</p>{% endif %}</div>
+    <div class="act"><a class="petit" href="{{ racine }}/document/{{ c.id }}">Télécharger</a></div>
+  </div>
+  {% else %}
+  <div class="el ligne">
+    <div class="txt"><span class="genre">Lien</span><h2>{{ c.titre }}</h2>{% if c.description %}<p>{{ c.description }}</p>{% endif %}</div>
+    <div class="act"><a class="petit" href="{{ c.adresse }}" target="_blank" rel="noopener noreferrer">Ouvrir</a></div>
+  </div>
+  {% endif %}
+{% else %}
+  <p class="vide">Les contenus de cette formation arrivent bientôt.</p>
+{% endfor %}
+</div>
+{% endblock %}

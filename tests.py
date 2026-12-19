@@ -4552,6 +4552,147 @@ def tests_traitement_serveur_seulement():
     verifier("la garde passe avant toute etape", src.index("DFM_SUR_LE_MAC") < src.index("VERROU = "))
 
 
+def tests_espace_apprenants():
+    """L'ESPACE APPRENANTS — 19/12/2026. Franck : « cree un espace pour les
+    apprenants avec identifiants ; videos, PDF a telecharger ». Voir espace.py.
+    Ce qui ne doit jamais casser : chacun ne voit que SA formation, une
+    annulation referme l'acces, l'espace n'ouvre jamais le bureau de DFM."""
+    print("\n  ESPACE APPRENANTS")
+    _isoler()
+    import base
+    import acces
+    import courrier
+    import sessions as _s
+    import espace as E
+    import app as A
+
+    garde = (dict(_s.SESSIONS), dict(_s.FORMATIONS), E.RACINE_FICHIERS, courrier.envoyer,
+             acces.protege, E.CORBEILLE)
+    partis = []
+    try:
+        E.RACINE_FICHIERS = tempfile.mkdtemp(prefix="dfm-espace-")
+        E.CORBEILLE = tempfile.mkdtemp(prefix="dfm-espace-corbeille-")
+        courrier.envoyer = lambda message, organisme=None: partis.append((message, organisme))
+        E.oublier_compteurs()
+        _s.FORMATIONS["essai-a"] = {"nom_formation": "Essai A", "titre_complet": "Formation A"}
+        _s.FORMATIONS["essai-b"] = {"nom_formation": "Essai B", "titre_complet": "Formation B"}
+        _s.SESSIONS["essai-a1"] = {"formation": "essai-a", "organisme": "mon-organisme"}
+        _s.SESSIONS["essai-b1"] = {"formation": "essai-b", "organisme": "mon-organisme"}
+        _s.SESSIONS["essai-dsf"] = {"formation": "essai-b", "organisme": "dsf"}
+        confirme = {"horodateur": "2026-12-01 10:00", "demande": "Je confirme",
+                    "mail1_envoye_le": "x", "signe_le": "x", "convention_pdf_le": "x",
+                    "mail2_envoye_le": "x"}
+        num_alice = base.suivi_ajouter("mon-organisme", "essai-a1", dict(confirme, mail="Alice@Ex.fr", prenom="Alice"))
+        base.suivi_ajouter("mon-organisme", "essai-a1", dict(confirme, mail="bob@ex.fr", signe_le=""))
+        base.suivi_ajouter("mon-organisme", "essai-b1", dict(confirme, mail="carole@ex.fr", annule_le="x"))
+        base.suivi_ajouter("dsf", "essai-dsf", dict(confirme, mail="alice@ex.fr"))
+
+        verifier("une inscription confirmee ouvre sa formation, et elle seule",
+                 E.formations_de("mon-organisme", " alice@ex.fr ") == ["essai-a"],
+                 E.formations_de("mon-organisme", "alice@ex.fr"))
+        verifier("une convention non signee n'ouvre rien", E.formations_de("mon-organisme", "bob@ex.fr") == [])
+        verifier("une annulation n'ouvre rien", E.formations_de("mon-organisme", "carole@ex.fr") == [])
+        verifier("l'inscription chez l'autre organisme ne compte pas ici",
+                 "essai-b" not in E.formations_de("mon-organisme", "alice@ex.fr"))
+
+        for lien, attendu in (("https://youtu.be/dQw4w9WgXcQ?si=abc", "dQw4w9WgXcQ"),
+                              ("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5", "dQw4w9WgXcQ"),
+                              ("https://youtube.com/shorts/dQw4w9WgXcQ", "dQw4w9WgXcQ"),
+                              ("https://vimeo.com/12345", "")):
+            verifier("lien video lu : %s" % lien[:30], E.identifiant_youtube(lien) == attendu)
+        verifier("pas d'invitation tant que la formation est vide", E.a_inviter("mon-organisme") == [])
+        ok, m = E.ajouter("mon-organisme", "essai-a", "video", "Le collage", "", "https://youtu.be/dQw4w9WgXcQ")
+        verifier("une video s'ajoute", ok, m)
+        ok, m = E.ajouter("mon-organisme", "essai-a", "pdf", "Protocole", "", "", b"bonjour")
+        verifier("un faux PDF est refuse", not ok and "PDF" in m, m)
+        ok, m = E.ajouter("mon-organisme", "essai-a", "pdf", "Protocole", "", "", b"%PDF-1.4 essai")
+        verifier("un PDF s'ajoute", ok, m)
+        ok, m = E.ajouter("mon-organisme", "essai-b", "video", "Autre", "", "https://youtu.be/aaaaaaaaaaa")
+        verifier("la seconde formation a son contenu", ok, m)
+        verifier("seuls les confirmes d'une formation non vide sont a inviter",
+                 E.a_inviter("mon-organisme") == [("alice@ex.fr", ["essai-a"])], E.a_inviter("mon-organisme"))
+
+        envoyes, echecs = E.inviter_tous("mon-organisme")
+        verifier("l'invitation part une fois", envoyes == 1 and not echecs and len(partis) == 1, (envoyes, echecs))
+        corps = _corps_html(partis[0][0])
+        verifier("le mail porte le lien et l'identifiant",
+                 "/mot-de-passe?jeton=" in corps and "alice@ex.fr" in corps and "Formation A" in corps)
+        verifier("le mail part sous l'organisme de la formation", partis[0][1] == "mon-organisme")
+        verifier("pas de seconde invitation au passage suivant", E.a_inviter("mon-organisme") == [])
+        jeton = corps.split("jeton=")[1].split('"')[0]
+        compte = E.compte("mon-organisme", "alice@ex.fr")
+        verifier("la base ne garde pas le lien en clair", compte and jeton not in json.dumps(compte))
+
+        acces.protege = lambda *a, **k: True
+        client = A.app.test_client()
+        r = client.get("/espace/mon-organisme/")
+        verifier("sans connexion : la page de connexion", r.status_code == 200 and b"Se connecter" in r.data)
+        verifier("un organisme inconnu n'existe pas", client.get("/espace/personne/").status_code == 404)
+        r = client.get("/espace/mon-organisme/mot-de-passe?jeton=" + jeton)
+        verifier("le lien ouvre le choix du mot de passe", b"alice@ex.fr" in r.data, r.status_code)
+        r = client.post("/espace/mon-organisme/mot-de-passe",
+                        data={"jeton": jeton, "mot_de_passe": "court", "confirmation": "court"})
+        verifier("un mot de passe trop court est refuse", "minimum" in r.get_data(as_text=True))
+        r = client.post("/espace/mon-organisme/mot-de-passe",
+                        data={"jeton": jeton, "mot_de_passe": "bon-mot-de-passe", "confirmation": "bon-mot-de-passe"})
+        verifier("le mot de passe choisi ouvre l'espace", r.status_code == 302)
+        r = client.get("/espace/mon-organisme/", follow_redirects=True)
+        page = r.get_data(as_text=True)
+        verifier("une seule formation : on y arrive directement", "Formation A" in page and "Le collage" in page)
+        verifier("la video est servie sans cookie YouTube", "youtube-nocookie.com/embed/dQw4w9WgXcQ" in page)
+        verifier("l'autre formation reste fermee",
+                 client.get("/espace/mon-organisme/formation/essai-b").status_code == 404)
+        pdf = [c for c in E.contenus("mon-organisme", "essai-a") if c["genre"] == "pdf"][0]
+        r = client.get("/espace/mon-organisme/document/%d" % pdf["id"])
+        verifier("le PDF se telecharge", r.status_code == 200 and r.data.startswith(b"%PDF"))
+        autre = E.contenus("mon-organisme", "essai-b")[0]
+        verifier("un contenu d'une autre formation ne se telecharge pas",
+                 client.get("/espace/mon-organisme/document/%d" % autre["id"]).status_code == 404)
+        r = client.get("/sessions")
+        verifier("un apprenant connecte n'ouvre pas le bureau de DFM",
+                 r.status_code == 302 and "/connexion" in r.headers.get("Location", ""), r.status_code)
+        verifier("ni l'ecran de gestion de l'espace",
+                 client.get("/espace-apprenants").status_code == 302)
+        verifier("un lien deja servi ne sert plus",
+                 b"plus valable" in client.get("/espace/mon-organisme/mot-de-passe?jeton=" + jeton).data)
+
+        autre_client = A.app.test_client()
+        r = autre_client.post("/espace/mon-organisme/connexion",
+                              data={"mail": "ALICE@ex.fr", "mot_de_passe": "bon-mot-de-passe"})
+        verifier("on se reconnecte avec son adresse, majuscules ou non", r.status_code == 302)
+        for _i in range(8):
+            autre_client.post("/espace/mon-organisme/connexion", data={"mail": "alice@ex.fr", "mot_de_passe": "faux"})
+        r = autre_client.post("/espace/mon-organisme/connexion",
+                              data={"mail": "alice@ex.fr", "mot_de_passe": "bon-mot-de-passe"})
+        verifier("apres huit echecs, l'adresse est freinee", r.status_code == 429)
+        E.oublier_compteurs()
+
+        n = len(partis)
+        r = autre_client.post("/espace/mon-organisme/lien", data={"mail": "inconnu@ex.fr"})
+        verifier("une adresse inconnue recoit la meme reponse, et aucun mail",
+                 b"Si l'adresse" in r.data and len(partis) == n)
+        for _i in range(4):
+            autre_client.post("/espace/mon-organisme/lien", data={"mail": "alice@ex.fr"})
+        verifier("trois liens par heure au plus", len(partis) == n + 3, len(partis) - n)
+        E.oublier_compteurs()
+
+        base.suivi_poser("mon-organisme", "essai-a1", num_alice, {"annule_le": "2026-12-19"})
+        verifier("une annulation referme l'espace",
+                 client.get("/espace/mon-organisme/formation/essai-a").status_code == 404)
+        verifier("et empeche de se reconnecter",
+                 E.authentifier("mon-organisme", "alice@ex.fr", "bon-mot-de-passe") is None)
+
+        ok, _m = E.retirer("mon-organisme", pdf["id"])
+        verifier("un PDF retire part a la corbeille, il n'est pas detruit",
+                 ok and not os.path.exists(E.chemin_fichier(pdf))
+                 and os.path.exists(os.path.join(E.CORBEILLE, "mon-organisme", "essai-a", pdf["fichier"])))
+    finally:
+        _s.SESSIONS.clear(); _s.SESSIONS.update(garde[0])
+        _s.FORMATIONS.clear(); _s.FORMATIONS.update(garde[1])
+        E.RACINE_FICHIERS, courrier.envoyer, acces.protege, E.CORBEILLE = garde[2], garde[3], garde[4], garde[5]
+        E.oublier_compteurs()
+
+
 def main():
     print()
     print("  LES TESTS DE DFM")
@@ -4574,7 +4715,8 @@ def main():
                   tests_corriger_adresse, tests_listes_attente,
                   tests_signature_apres_envoi, tests_periode_du_ca,
                   tests_ecarts_comptabilite, tests_traitement_serveur_seulement,
-                  tests_demandes_toutes_formations, tests_rapprochement_stripe):
+                  tests_demandes_toutes_formations, tests_rapprochement_stripe,
+                  tests_espace_apprenants):
         try:
             essai()
         except Exception as e:

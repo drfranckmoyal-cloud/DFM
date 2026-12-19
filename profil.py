@@ -46,6 +46,13 @@ SCHEMA = [
     {"cle": "couleur", "section": "identite", "type": "couleur", "defaut": "#4f7ef8",
      "libelle": "Couleur de repérage",
      "aide": "Teinte l'interface entière quand cet organisme est actif. Deux couleurs bien distinctes évitent les confusions."},
+    # L'ESPACE APPRENANTS — 19/12/2026. La couleur de repérage teinte DFM pour
+    # distinguer les organismes ; l'espace des apprenants, lui, doit avoir la
+    # couleur du SITE de l'organisme, que l'apprenant vient de quitter.
+    {"cle": "couleur_espace", "section": "identite", "type": "texte", "defaut": "",
+     "libelle": "Couleur de l'espace apprenants",
+     "aide": "Le code couleur de votre site, pour les boutons de l'espace apprenants. Vide : la couleur de repérage.",
+     "exemple": "#244bcc"},
     {"cle": "formateur", "section": "identite", "type": "texte", "defaut": "",
      "libelle": "Responsable pédagogique", "obligatoire": True,
      "aide": "Signe les conventions et les attestations.",

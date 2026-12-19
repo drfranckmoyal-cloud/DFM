@@ -10651,6 +10651,12 @@ def _garde():
         return None
     if request.path in _LIBRES or request.path.startswith("/static/"):
         return None
+    # L'ESPACE APPRENANTS — 19/12/2026 (espace.py, espace_routes.py). Ses pages
+    # ont leur propre identification, adresse par adresse ; elles ne posent
+    # jamais « ouvert », la seule cle qui ouvre le bureau. Le prefixe porte la
+    # barre finale : « /espace-apprenants », l'ecran de gestion, reste garde.
+    if request.path.startswith("/espace/"):
+        return None
     if _session.get("ouvert"):
         # QUI AGIT, pose pour la duree de la requete. C'est ce nom que le
         # journal inscrira dans chaque entree ecrite d'ici la reponse — et
@@ -11108,6 +11114,10 @@ def bilan_pedagogique_campagne():
                                                      _B.texte(l)))
     return jsonify({"ok": True})
 
+
+# L'ESPACE APPRENANTS — 19/12/2026. Ses adresses vivent dans espace_routes.py.
+import espace_routes as _espace_routes
+_espace_routes.brancher(app)
 
 if __name__ == "__main__":
     # LE MODE DEBUG N'EST PLUS ACTIF PAR DEFAUT. Le debogueur de Werkzeug
