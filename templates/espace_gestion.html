@@ -8,6 +8,9 @@
   margin-bottom:16px;font-size:12.5px;color:var(--muted);line-height:1.7}
 .ea-i b{color:inherit}
 .ea-i code{font-size:12px}
+.ea-etat{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ea-etat.ferme{border-left:4px solid var(--muted)}
+.ea-etat.ouvert{border-left:4px solid #2e9e5b}
 .ea-inv{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px}
 .ea-f{background:var(--carte);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin-bottom:18px}
 .ea-h{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px}
@@ -33,6 +36,17 @@
 .ea-m{font-size:12px}
 </style>
 
+<div class="ea-i ea-etat {{ 'ouvert' if ouvert else 'ferme' }}">
+  {% if ouvert %}
+  <span style="flex:1;min-width:260px"><b>L'espace est ouvert</b> : les apprenants confirmés peuvent s'y connecter.</span>
+  <button class="btn btn-ghost" onclick="basculer(0)"><i class="ti ti-lock"></i>Fermer l'espace</button>
+  {% else %}
+  <span style="flex:1;min-width:260px"><b>L'espace est fermé</b> : ses pages n'existent pas pour le public et aucun identifiant ne part.
+  Vous pouvez déjà y déposer les contenus.</span>
+  <button class="btn btn-ghost" onclick="basculer(1)"><i class="ti ti-lock-open"></i>Ouvrir l'espace</button>
+  {% endif %}
+</div>
+
 <div class="ea-i">
   Chaque apprenant dont l'inscription est <b>confirmée</b> (convention signée) retrouve ici sa
   formation, et seulement la sienne, <b>sans limite de durée</b>. Une annulation lui retire l'accès d'elle-même.
@@ -40,7 +54,9 @@
   PDF : 20 Mo au maximum.<br>
   Adresse de l'espace : <code>{{ adresse }}/</code>
   <div class="ea-inv">
-    {% if a_inviter %}
+    {% if not ouvert %}
+    <span class="ea-st">L'envoi des identifiants attend l'ouverture de l'espace.</span>
+    {% elif a_inviter %}
     <button class="btn btn-primary" onclick="inviter({{ a_inviter }})"><i class="ti ti-mail"></i>Envoyer les identifiants ({{ a_inviter }})</button>
     <span class="ea-st">{{ a_inviter }} apprenant(s) confirmé(s) n'ont pas encore reçu leurs identifiants.</span>
     {% else %}
@@ -113,6 +129,15 @@ function renommer(id, titre, description){
 }
 function retirer(id, titre){
   if (confirm('Retirer « '+titre+' » de l\'espace ? Les apprenants ne le verront plus.')) agir(id, 'retirer');
+}
+async function basculer(ouvrir){
+  const q = ouvrir
+    ? 'Ouvrir l\'espace ? Les apprenants confirmés pourront s\'y connecter et demander leur lien.'
+    : 'Fermer l\'espace ? Plus aucun apprenant ne pourra y entrer, jusqu\'à réouverture.';
+  if (!confirm(q)) return;
+  const d = new FormData(); d.append('ouvert', ouvrir ? '1' : '0');
+  const r = await poster('/espace-apprenants/ouvrir', d);
+  if (r.ok) location.reload(); else alert(r.message);
 }
 async function inviter(n){
   if (!confirm('Envoyer maintenant leurs identifiants à '+n+' apprenant(s) ?')) return;

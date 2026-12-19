@@ -4612,6 +4612,19 @@ def tests_espace_apprenants():
         verifier("seuls les confirmes d'une formation non vide sont a inviter",
                  E.a_inviter("mon-organisme") == [("alice@ex.fr", ["essai-a"])], E.a_inviter("mon-organisme"))
 
+        verifier("l'espace est ferme tant qu'on ne l'ouvre pas", not E.est_ouvert("mon-organisme"))
+        envoyes, echecs = E.inviter_tous("mon-organisme")
+        verifier("espace ferme : aucune invitation ne part", envoyes == 0 and not partis, (envoyes, echecs))
+        acces.protege = lambda *a, **k: True
+        ferme = A.app.test_client()
+        verifier("espace ferme : ses pages n'existent pas",
+                 ferme.get("/espace/mon-organisme/").status_code == 404
+                 and ferme.get("/espace/mon-organisme").status_code == 404
+                 and ferme.post("/espace/mon-organisme/lien", data={"mail": "alice@ex.fr"}).status_code == 404
+                 and not partis)
+        E.ouvrir("mon-organisme", True)
+        verifier("on ouvre l'espace d'un organisme, pas celui de l'autre",
+                 E.est_ouvert("mon-organisme") and not E.est_ouvert("dsf"))
         envoyes, echecs = E.inviter_tous("mon-organisme")
         verifier("l'invitation part une fois", envoyes == 1 and not echecs and len(partis) == 1, (envoyes, echecs))
         corps = _corps_html(partis[0][0])
@@ -4676,6 +4689,11 @@ def tests_espace_apprenants():
         verifier("trois liens par heure au plus", len(partis) == n + 3, len(partis) - n)
         E.oublier_compteurs()
 
+        E.ouvrir("mon-organisme", False)
+        verifier("refermer l'espace coupe aussi l'apprenant deja connecte",
+                 client.get("/espace/mon-organisme/formation/essai-a").status_code == 404
+                 and client.get("/espace/mon-organisme/document/%d" % pdf["id"]).status_code == 404)
+        E.ouvrir("mon-organisme", True)
         base.suivi_poser("mon-organisme", "essai-a1", num_alice, {"annule_le": "2026-12-19"})
         verifier("une annulation referme l'espace",
                  client.get("/espace/mon-organisme/formation/essai-a").status_code == 404)

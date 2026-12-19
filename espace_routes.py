@@ -64,7 +64,9 @@ def brancher(app):
         return reponse
 
     def verifier_organisme(organisme):
-        if organisme not in _ids_profils():
+        # Un espace ferme n'existe pas pour le public : meme reponse qu'un
+        # organisme inconnu.
+        if organisme not in _ids_profils() or not E.est_ouvert(organisme):
             abort(404)
 
     # ------------------------------------------------------------------ apprenants
@@ -96,6 +98,7 @@ def brancher(app):
 
     @app.route("/espace/<organisme>")
     def espace_sans_barre(organisme):
+        verifier_organisme(organisme)
         return redirect("/espace/%s/" % organisme)
 
     @app.route("/espace/<organisme>/connexion", methods=["POST"])
@@ -261,6 +264,7 @@ def brancher(app):
             formations.append({"code": f, "nom": E.nom_formation(f), "contenus": elements,
                                "etat": E.etat_formation(organisme, f)})
         return render_template("espace_gestion.html", formations=formations,
+                               ouvert=E.est_ouvert(organisme),
                                genres=E.GENRES, adresse=E.adresse_publique(organisme),
                                a_inviter=len(E.a_inviter(organisme)))
 
@@ -300,9 +304,19 @@ def brancher(app):
                      "%s — « %s »" % (E.nom_formation(c.get("formation") or ""), c.get("titre") or ""))
         return jsonify({"ok": ok, "message": message})
 
+    @app.route("/espace-apprenants/ouvrir", methods=["POST"])
+    def espace_ouvrir():
+        organisme = _org_actif()
+        ouvert = request.form.get("ouvert") == "1"
+        E.ouvrir(organisme, ouvert)
+        _journal("Espace apprenants : %s" % ("ouvert aux apprenants" if ouvert else "fermé aux apprenants"))
+        return jsonify({"ok": True, "message": "Espace ouvert." if ouvert else "Espace fermé."})
+
     @app.route("/espace-apprenants/inviter", methods=["POST"])
     def espace_inviter():
         organisme = _org_actif()
+        if not E.est_ouvert(organisme):
+            return jsonify({"ok": False, "message": "L'espace est fermé : aucun identifiant n'est envoyé."})
         envoyes, echecs = E.inviter_tous(organisme)
         if envoyes:
             _journal("Espace apprenants : identifiants envoyés", "%d apprenant(s)" % envoyes)

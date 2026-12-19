@@ -79,6 +79,11 @@ CREATE TABLE IF NOT EXISTS espace_contenus (
 );
 CREATE INDEX IF NOT EXISTS espace_contenus_formation
     ON espace_contenus (organisme, formation, ordre);
+CREATE TABLE IF NOT EXISTS espace_reglages (
+    organisme  TEXT PRIMARY KEY,
+    ouvert     INTEGER NOT NULL DEFAULT 0,
+    change_le  TEXT NOT NULL DEFAULT ''
+);
 """
 
 _SCHEMA_POSE = set()
@@ -560,9 +565,32 @@ def adresse_publique(organisme):
     return "https://163-172-8-49.nip.io/espace/%s" % organisme
 
 
+# ---------------------------------------------------------------- l'interrupteur
+# FERME PAR DEFAUT — 20/12/2026. Franck : « mets l'espace en ligne mais pas
+# accessible ni utilise pour le moment ». Tant qu'un organisme n'a pas ouvert
+# son espace, les pages des apprenants n'existent pas (404) et AUCUN lien ne
+# part, ni par le bouton ni par « mot de passe oublie ». Le bureau, lui, peut
+# deja deposer les contenus.
+
+def est_ouvert(organisme):
+    r = _conn().execute("SELECT ouvert FROM espace_reglages WHERE organisme=?",
+                        (organisme,)).fetchone()
+    return bool(r and r[0])
+
+
+def ouvrir(organisme, ouvert):
+    _conn().execute(
+        "INSERT INTO espace_reglages (organisme, ouvert, change_le) VALUES (?,?,?) "
+        "ON CONFLICT(organisme) DO UPDATE SET ouvert=excluded.ouvert, change_le=excluded.change_le",
+        (organisme, 1 if ouvert else 0, _maintenant()))
+    _conn().commit()
+
+
 def envoyer_lien(organisme, mail, invitation=True):
     """Pose un lien et l'envoie. Leve si l'envoi echoue (le lien reste pose,
     sans dommage : il sera remplace au prochain essai)."""
+    if not est_ouvert(organisme):
+        raise RuntimeError("l'espace apprenants est fermé")
     import courrier
     duree = DUREE_INVITATION if invitation else DUREE_RENOUVELLEMENT
     jeton = preparer_lien(organisme, mail, duree, invitation=False)
