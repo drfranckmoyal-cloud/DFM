@@ -336,7 +336,7 @@ autres méritent d'être regardés un par un.
 
 ---
 
-## Espace apprenants — lot 1 construit le 19-20/12/2026, PAS ENCORE EN LIGNE
+## Espace apprenants — EN LIGNE MAIS FERMÉ depuis le 20/12/2026
 
 Franck : *« crée un espace pour les apprenants avec identifiants ; vidéos, PDF à
 télécharger »*. Ses choix : identifiants créés par DFM, l'apprenant ne voit que
@@ -349,11 +349,16 @@ menu « Espace apprenants », champ de fiche « Couleur de l'espace apprenants �
 39 contrôles dans `tests.py`. Droit d'accès = inscription confirmée (mail 2 parti),
 non annulée ; une annulation referme l'accès d'elle-même.
 
+**Déployé le 20/12/2026, FERMÉ** (Franck : *« en ligne mais pas accessible ni utilisé
+pour le moment »*). Un interrupteur par organisme, fermé par défaut, sur l'écran
+« Espace apprenants » : fermé, les pages publiques répondent 404 et aucun lien ne part.
+Sur smileclubformations.com, le lien est prêt mais éteint (`site.espaceApprenants.visible`, D46).
+
 **Reste, chaque étape sur feu vert de Franck** :
-1. Déployer (`deployer.sh`) et renseigner `#244bcc` dans la fiche Smileclub.
+1. Renseigner `#244bcc` dans la fiche Smileclub, puis ouvrir l'espace.
 2. Déposer les vrais contenus ; puis, avant le premier « Envoyer les identifiants »,
    annoncer à Franck le nombre exact d'anciens apprenants concernés.
 3. Envois automatiques des identifiants aux nouveaux inscrits (pas encore branchés :
    aujourd'hui seul le bouton les envoie).
-4. Lien « Espace apprenants » sur smileclubformations.com ; éventuellement une
+4. Allumer le lien du site (`visible: true`, puis publier) ; éventuellement une
    adresse à son nom (sous-domaine + `DFM_ESPACE_ADRESSE`).
