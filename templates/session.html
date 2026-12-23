@@ -496,6 +496,7 @@ html[data-sombre] .tab-valider:hover{background:#3a2f1f}
      et relever_annulations refusent ces sessions ; seule la page l'ignorait. #}
   {% if s.mode != 'client' %}
   <div class="tab" data-vue="attente" onclick="ongletSession(this,'attente')">Liste d'attente{% if s.attente %}<span class="tab-info">{{ s.attente|length }}</span>{% endif %}</div>
+  <div class="tab" data-vue="invitations" onclick="ongletSession(this,'invitations')">Invitations{% if invitations %}<span class="tab-info">{{ invitations|length }}</span>{% endif %}</div>
   <div class="tab" onclick="ongletSession(this,'autres')">Demandes &amp; annulations{% if s.demandes_annulation %}<span class="tab-alerte rouge"><i class="ti ti-alert-triangle"></i>{{ s.demandes_annulation|length }}</span>{% elif s.a_recontacter %}<span class="tab-alerte orange"><i class="ti ti-message-2"></i>{{ s.a_recontacter|length }}</span>{% endif %}</div>
   {% endif %}
   <div class="tab" data-vue="historique" onclick="ongletSession(this,'historique')">Historique</div>
@@ -974,6 +975,8 @@ function vdValider(){
     </table>
   </div>
 </div>
+
+{% include "_invitations.html" %}
 
 <div id="vue-autres" style="display:none">
   <div class="table-wrap" style="margin-bottom:14px">

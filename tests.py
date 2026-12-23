@@ -4711,6 +4711,73 @@ def tests_espace_apprenants():
         E.oublier_compteurs()
 
 
+def tests_onglet_invitations():
+    """L'ONGLET « INVITATIONS » DE LA SESSION — 23/12/2026. Une invitation
+    lancee n'etait visible que dans la fenetre d'envoi, et seulement tant que
+    la personne n'avait pas repondu."""
+    print("\n  L'ONGLET INVITATIONS")
+    _isoler()
+    import app as A
+    import invitations as inv
+    inv.FICHIER = os.path.join(tempfile.mkdtemp(prefix="dfm-inv-"), "invitations.json")
+    import fichiers
+    code = "essai-inv"
+    with fichiers.modifier(inv.FICHIER, {}) as d:
+        d[code] = {
+            "vieille@essai.test": {"le": "30/11/2026 10:00", "reprise_le": "", "renvois": 2,
+                                   "dernier_envoi": "10/12/2026 09:00"},
+            "venue@essai.test": {"le": "01/12/2026 10:00", "reprise_le": "03/12/2026 11:00", "renvois": 0},
+            "perdue@essai.test": {"le": "02/12/2026 10:00", "reprise_le": "", "renvois": 0},
+            "effacee@essai.test": {"le": "05/11/2026 10:00", "reprise_le": "06/11/2026 11:00", "renvois": 0},
+            "payante@essai.test": {"le": "04/11/2026 10:00", "reprise_le": "05/11/2026 11:00", "renvois": 0}}
+    lignes = [
+        {"mail": "Venue@Essai.test", "nom": "VENUE", "prenom": "Lea", "invite_le": "01/12/2026 10:00",
+         "mail1_envoye_le": "04/12/2026 08:30", "statut_calcule": "En attente signature"},
+        {"mail": "liste@essai.test", "nom": "LISTE", "prenom": "Paul", "invite_le": "20/10/2026",
+         "signe_le": "21/10/2026 10:00", "statut_calcule": "Invitee"},
+        {"mail": "payante@essai.test", "nom": "PAYANTE", "prenom": "Zoe", "invite_le": "",
+         "annule_le": "08/11/2026 10:00", "statut_calcule": "Annulee"},
+        {"mail": "autre@essai.test", "nom": "AUTRE", "prenom": "Eve", "invite_le": "", "statut_calcule": "A contacter"}]
+    refus = {"a": {"envoye_le": "02/12/2026 09:59", "le": "02/12/2026 10:01", "regle_le": "",
+                   "echecs": [{"adresse": "perdue@essai.test", "statut": "5.1.1", "diagnostic": ""}]},
+             "b": {"envoye_le": "01/06/2026 10:00", "le": "01/06/2026 10:01", "regle_le": "",
+                   "echecs": [{"adresse": "vieille@essai.test", "statut": "5.1.1", "diagnostic": ""}]}}
+    T = inv.tableau(code, lignes, refus)
+    par = {r["mail"]: r for r in T}
+    verifier("la plus recente d'abord, d'un mois a l'autre",
+             [r["mail"].split("@")[0] for r in T] == ["perdue", "venue", "vieille", "effacee", "payante", "liste"],
+             [r["mail"] for r in T])
+    verifier("qui n'est pas invite n'y est pas", "autre@essai.test" not in par)
+    verifier("sans reponse : on attend, et les renvois se voient",
+             par["vieille@essai.test"]["attente"] and par["vieille@essai.test"]["renvois"] == 2
+             and par["vieille@essai.test"]["dernier"].startswith("10/12"), par["vieille@essai.test"])
+    verifier("une non-remise d'avant l'invitation ne compte pas",
+             par["vieille@essai.test"]["etat"] == "Pas encore inscrit·e", par["vieille@essai.test"]["etat"])
+    verifier("un mail revenu se dit, avec sa cause",
+             par["perdue@essai.test"]["ton"] == "rouge" and bool(par["perdue@essai.test"]["note"]), par["perdue@essai.test"])
+    verifier("l'inscription est retrouvee, meme ecrite avec des majuscules",
+             par["venue@essai.test"]["nom"] == "VENUE Lea" and "signer" in par["venue@essai.test"]["etat"], par["venue@essai.test"])
+    verifier("l'inscrit marque invite depuis la liste y est aussi",
+             par["liste@essai.test"]["origine"] == "liste" and "21/10/2026" in par["liste@essai.test"]["etat"])
+    verifier("une inscription supprimee ne passe pas pour une attente",
+             not par["effacee@essai.test"]["attente"] and "retir" in par["effacee@essai.test"]["etat"])
+    verifier("une inscription annulee se dit, et ne compte pas comme inscrite",
+             "annul" in par["payante@essai.test"]["etat"] and not par["payante@essai.test"]["inscrit"])
+    gabarit = A.app.jinja_env.get_template("_invitations.html")
+    page = gabarit.render(invitations=T)
+    verifier("l'onglet affiche les six personnes", all(r["mail"] in page for r in T))
+    verifier("et le compte est juste", "2 inscrites, 2 sans réponse" in page)
+    verifier("vide, il le dit", "Aucune invitation" in gabarit.render(invitations=[]))
+    verifier("illisible, il ne dit pas « aucune »",
+             "pas pu être lues" in gabarit.render(invitations=None)
+             and "Aucune invitation" not in gabarit.render(invitations=None))
+    racine = os.path.dirname(os.path.abspath(__file__))
+    for nom in ("session.html", "session_classique.html"):
+        texte = open(os.path.join(racine, "templates", nom), encoding="utf-8").read()
+        verifier("%s porte l'onglet et sa vue" % nom,
+                 "ongletSession(this,'invitations')" in texte and '{% include "_invitations.html" %}' in texte)
+
+
 def main():
     print()
     print("  LES TESTS DE DFM")
@@ -4726,7 +4793,7 @@ def main():
                   tests_relances_en_modeles, tests_versements,
                   tests_ordre_de_la_chaine, tests_mur_smtp,
                   tests_lien_produit, tests_questionnaires_sans_action,
-                  tests_guet_questionnaires, tests_alerte_a_compteur, tests_echecs_alternes, tests_codes_promo, tests_certificats, tests_objectifs_attestation, tests_mail_du_certificat, tests_certificats_a_imprimer, tests_accuse_selon_situation, tests_fiche_session_deux_presentations, tests_chrome_sans_restes, tests_date_limite_a_l_ecran, tests_rappel_reglement_cycle, tests_bilan_pedagogique, tests_reglements_sans_demandes, tests_mentions_et_presences, tests_sauvegarde_externe, tests_pre_dfm, tests_comptabilite, tests_ajout_apres_coup, tests_envois_retenus_et_rectificatives, tests_ventes_et_avoirs,
+                  tests_guet_questionnaires, tests_alerte_a_compteur, tests_echecs_alternes, tests_codes_promo, tests_certificats, tests_objectifs_attestation, tests_mail_du_certificat, tests_certificats_a_imprimer, tests_accuse_selon_situation, tests_fiche_session_deux_presentations, tests_onglet_invitations, tests_chrome_sans_restes, tests_date_limite_a_l_ecran, tests_rappel_reglement_cycle, tests_bilan_pedagogique, tests_reglements_sans_demandes, tests_mentions_et_presences, tests_sauvegarde_externe, tests_pre_dfm, tests_comptabilite, tests_ajout_apres_coup, tests_envois_retenus_et_rectificatives, tests_ventes_et_avoirs,
                   tests_archive_et_verrous, tests_attestations_par_vagues,
                   tests_inscrite_a_la_main, tests_miroir_debloque, tests_miroir_elargit, tests_recu_facture_avant_paiement, tests_recus_envoyes, tests_dossier_preuves_pieces,
                   tests_renvoi_apres_annulation, tests_mails_non_delivres,

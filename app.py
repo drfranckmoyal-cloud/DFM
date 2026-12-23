@@ -1736,6 +1736,18 @@ def detail_session(code):
             _lien = _certificat_lien(code, _l)
             if _lien:
                 certificats_liens[_l.get("mail")] = _lien
+    # LES INVITATIONS LANCEES SUR CETTE SESSION — 23/12/2026. None quand le
+    # registre ne se lit pas : l'onglet le dit, plutot que d'afficher « aucune »
+    # a quelqu'un qui vient d'en envoyer une.
+    invitations = []
+    if not SESSIONS_MOD.est_client(code):
+        try:
+            import invitations as _inv
+            import rebonds as _reb
+            invitations = _inv.tableau(code, s.get("lignes") or [], _reb.registre())
+        except Exception as e:
+            print("   (invitations de %s illisibles : %s)" % (code, str(e)[:120]))
+            invitations = None
     # LA NOUVELLE FICHE, OU L'ANCIENNE — 08/11/2026. Parametres > Affichage.
     gabarit = "session_classique.html" if _par("fiche_session", "nouvelle") == "classique" else "session.html"
     return render_template(gabarit, s=s, dossiers=dossiers,
@@ -1743,6 +1755,7 @@ def detail_session(code):
                            fonctions=_Cf.FONCTIONS,
                            lien_inscription=lien_inscription,
                            etat_inscription=etat_inscription,
+                           invitations=invitations,
                            actions_faites=actions_faites, jalons=jalons)
 # LES ACTIONS DEJA FAITES SUR UNE SESSION, en une liste lisible.
 #

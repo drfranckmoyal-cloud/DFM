@@ -1,0 +1,36 @@
+{# L'ONGLET « INVITATIONS » — 23/12/2026. Commun aux deux presentations de la
+   fiche. Qui a ete invite sur cette session, quand, et ou en est la personne.
+   Les lignes viennent toutes faites d'invitations.tableau(). #}
+{% set tons = {"vert": "chip-g", "ambre": "chip-part", "rouge": "chip-r", "gris": "chip-gray"} %}
+<div id="vue-invitations" style="display:none">
+  <div class="table-wrap">
+    <div style="padding:12px 16px;border-bottom:1px solid var(--border);font-size:13px;font-weight:500">
+      Invitations <span style="color:var(--muted);font-weight:400">· {{ (invitations or [])|length }}</span>
+      <div style="font-weight:400;font-size:11px;color:var(--muted);margin-top:3px">
+        {%- if invitations %}{% set _oui = invitations|selectattr("inscrit")|list|length %}{% set _att = invitations|selectattr("attente")|list|length %}{{ _oui }} inscrite{{ "s" if _oui > 1 }}, {{ _att }} sans réponse pour l'instant. {% endif -%}
+        Les personnes invitées n'ont rien à régler.</div>
+    </div>
+    <div class="table-scroll">
+    <table>
+      <thead><tr><th>Personne</th><th style="width:130px">Invité·e le</th><th style="width:170px">Comment</th><th style="width:240px">Où elle en est</th><th style="width:60px"></th></tr></thead>
+      <tbody>
+      {% if invitations is none %}
+        <tr><td colspan="5" class="vide"><i class="ti ti-alert-triangle"></i>Les invitations n'ont pas pu être lues. Rechargez la page.</td></tr>
+      {% else %}
+      {% for i in invitations %}
+        <tr>
+          <td>{% if i.nom %}<strong style="font-size:12px">{{ i.nom }}</strong> <a class="icon-btn" style="width:22px;height:20px" title="Ouvrir la fiche de cet apprenant" href="/apprenant/{{ i.mail }}"><i class="ti ti-user-circle" style="font-size:14px"></i></a><br><span style="color:var(--muted);font-size:10px">{{ i.mail }}</span>{% else %}<strong style="font-size:12px;font-weight:500">{{ i.mail }}</strong>{% endif %}</td>
+          <td style="font-size:12px">{{ i.le[:10] }}</td>
+          <td style="font-size:11px;color:var(--muted)">{% if i.origine == "mail" %}Par mail{% if i.renvois %}, renvoyé {{ i.renvois }} fois<br>dernier envoi le {{ i.dernier[:10] }}{% endif %}{% else %}Depuis la liste des inscrits{% endif %}</td>
+          <td><span class="chip {{ tons.get(i.ton, "chip-gray") }}">{{ i.etat }}</span>{% if i.note %}<div style="font-size:11px;color:var(--muted);margin-top:3px">{{ i.note }}</div>{% endif %}</td>
+          <td><a class="icon-btn" title="Écrire un mail" href="mailto:{{ i.mail }}" aria-label="mail"><i class="ti ti-mail"></i></a></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="vide"><i class="ti ti-mail-heart"></i>Aucune invitation sur cette session</td></tr>
+      {% endfor %}
+      {% endif %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
