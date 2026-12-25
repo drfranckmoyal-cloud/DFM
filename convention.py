@@ -401,16 +401,40 @@ def _individuelle(S, ligne, signature_client="", code_session=None):
     # public, la remise et le code disent d'ou vient le chiffre que l'on signe.
     import codes_promo as _cp
     remise, code_promo = (0.0, "") if invite else _cp.remise_de(ligne, S.get("tarif"), tarif)
+    # QUAND SA SOCIETE PAIE, C'EST ELLE QUI S'ENGAGE — 25/12/2026. La convention
+    # porte le meme nom que la facture : la SELARL ou le cabinet est « le
+    # Client », comme la structure d'une session client, et la personne formee
+    # reste « le Stagiaire ». Sans payeur, l'acte est mot pour mot celui d'avant.
+    import facturation as _fa
+    payeur = _fa.pour_convention(ligne)
+    seconde, representant, denomination = (
+        "Docteur %s, désigné ci-après « le Stagiaire »." % nom, "Docteur " + nom, "")
+    if payeur:
+        signe, soi = _fa.signataire(ligne, payeur)
+        # « Docteur » se dit d'un chirurgien-dentiste. Le nom d'un autre
+        # signataire s'ecrit comme il a ete donne.
+        titre_moi = _fa.nom_du_participant(ligne)
+        representant = titre_moi if soi else signe
+        fonction_signe = fonction if soi else ""
+        denomination = payeur["nom"]
+        numero = _fa.numero_ecrit(payeur["siret"])
+        seconde = "%s, %s%s, représentée par %s, désignée ci-après « le Client », pour la formation de %s, ci-après « le Stagiaire »." % (
+            payeur["nom"], payeur["adresse"],
+            (" (%s : %s)" % ("Siret" if len(payeur["siret"]) == 14 else "Siren", numero)) if numero else "",
+            representant, titre_moi)
+    else:
+        fonction_signe = fonction
     d = _commun(S)
     d.update({
         # Formulations reprises telles quelles de sessions.balises_stagiaire :
         # ce sont des clauses d'un acte deja signe par des praticiens.
-        "seconde_partie": "Docteur %s, désigné ci-après « le Stagiaire »." % nom,
-        "client_representant": "Docteur " + nom,
-        "client_fonction": fonction,
-        # Aucune personne morale a nommer sous sa signature : on laisse vide
-        # plutot que d'inventer une ligne.
-        "client_denomination": "",
+        "seconde_partie": seconde,
+        "client_representant": representant,
+        "client_fonction": fonction_signe,
+        # Sans societe, aucune personne morale a nommer sous sa signature : on
+        # laisse vide plutot que d'inventer une ligne.
+        "client_denomination": denomination,
+        "payeur_societe": bool(payeur),
         "participants": [{"nom": nom, "fonction": fonction}],
         "nb_participants": 1,
         # Un seul stagiaire : le total EST le tarif.

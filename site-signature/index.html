@@ -49,6 +49,8 @@
       <div class="convention">
         <div class="conv-titre">Convention de formation</div>
         <div class="conv-ligne"><span id="c-libelle">Praticien</span><b id="c-praticien">-</b></div>
+        <div class="conv-ligne" id="l-client" style="display:none"><span>Au nom de</span><b id="c-client"></b></div>
+        <div class="conv-ligne" id="l-signataire" style="display:none"><span>Signature de</span><b id="c-signataire"></b></div>
         <div class="conv-ligne"><span>Formation</span><b id="c-formation">-</b></div>
         <div class="conv-ligne"><span>Dates</span><b id="c-dates">-</b></div>
         <div class="conv-ligne"><span>Lieu</span><b id="c-lieu">-</b></div>
@@ -92,6 +94,14 @@
     if(valeur){ e.textContent = valeur; }
     else { e.textContent = "voir votre convention"; e.style.color = "#8a90a2"; }
   }
+  // LA SOCIETE POUR LAQUELLE ON SIGNE, quand c'est elle qui paie. Absente des
+  // liens ordinaires, dont la page ne change pas.
+  [["client", "client"], ["signataire", "signataire"]].forEach(function(x){
+    var v = params.get(x[0]);
+    if(!v) return;
+    document.getElementById("c-" + x[1]).textContent = v;
+    document.getElementById("l-" + x[1]).style.display = "";
+  });
   poser("c-dates", params.get("dates"));
   poser("c-lieu", params.get("lieu"));
   var _m = params.get("montant");

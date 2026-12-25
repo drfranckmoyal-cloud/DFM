@@ -42,6 +42,27 @@
 .ap-docs{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
 .ap-doc{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border);border-radius:7px;padding:5px 10px;font-size:11.5px;text-decoration:none;color:var(--text)}
 .ap-doc:hover{border-color:var(--accent);color:var(--accent)}
+.ap-fa{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:11px;
+  padding:10px 13px;border:1px solid var(--border);border-radius:9px;background:var(--bg);font-size:12.5px}
+.ap-fa-w{background:#fdf3e3;border-color:#f0cf94;color:#5d3f08}
+.ap-fa-l{display:flex;gap:9px;align-items:flex-start;flex:1;min-width:220px;line-height:1.5}
+.ap-fa-l>i{font-size:16px;color:var(--muted);margin-top:1px}
+.ap-fa-k{color:var(--muted)}
+.ap-fa-w .ap-fa-k,.ap-fa-w .ap-fa-l>i,.ap-fa-w .ap-fa-d{color:#8a5a06}
+.ap-fa-d{font-size:11.5px;color:var(--muted)}
+.ap-fa-a{font-weight:600;margin-top:2px}
+.ap-fa-b{display:flex;gap:7px;flex-wrap:wrap}
+button.ap-doc{background:var(--carte);font-family:inherit;cursor:pointer}
+.ap-fa-w .ap-doc{background:#fff;color:#1c2233}
+button.ap-doc-p,.ap-fa-w .ap-doc-p{background:var(--accent);border-color:var(--accent);color:#fff}
+button.ap-doc-p:hover{color:#fff;opacity:.9}
+.fa-ch{display:block;margin-top:12px;font-size:12px;color:var(--muted)}
+.fa-ch input{display:block;width:100%;margin-top:4px;padding:9px 11px;border:1px solid var(--border);border-radius:8px;
+  background:var(--bg);color:var(--text);font-size:13px;font-family:inherit}
+.fa-r{display:flex;gap:9px;align-items:center;padding:9px 12px;border:1px solid var(--border);border-radius:9px;
+  margin-top:7px;cursor:pointer;font-size:13px}
+.fa-si{display:flex;gap:8px;align-items:flex-end}.fa-si label{flex:1}
+.fa-msg{font-size:12px;margin-top:9px;min-height:17px}
 .ap-actions{display:flex;gap:7px;margin-top:11px;flex-wrap:wrap}
 .ap-info{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px;gap:12px}
 .ap-info:last-child{border-bottom:none}
@@ -178,6 +199,30 @@
           {% if p.satisfaction is not none %}<span>Satisfaction <b>{{ p.satisfaction }}/5</b></span>{% endif %}
         </div>
         {% endif %}
+        {% if p.facturation %}
+        {# AU NOM DE QUI ON FACTURE — 25/12/2026. Une seule ligne quand la
+           personne paie elle-meme ; le reste n'apparait que s'il y a a dire. #}
+        {% set fa = p.facturation %}
+        <div class="ap-fa{% if fa.a_refaire %} ap-fa-w{% endif %}">
+          <div class="ap-fa-l"><i class="ti ti-file-invoice"></i>
+            <div><span class="ap-fa-k">Facture</span>
+              {% if fa.societe %}au nom de <b>{{ fa.societe.nom }}</b>
+              <div class="ap-fa-d">{{ fa.societe.adresse or "adresse à compléter" }}{% if fa.numero %} · {{ "SIRET" if fa.societe.siret|length == 14 else "SIREN" }} {{ fa.numero }}{% endif %}{% if not fa.signe_lui_meme %} · signe pour elle&nbsp;: {{ fa.signataire }}{% endif %}</div>
+              {% else %}à son nom{% endif %}
+              {% if fa.convention %}<div class="ap-fa-d">{{ fa.convention }}</div>{% endif %}
+              {% if fa.a_refaire %}<div class="ap-fa-a">La facture {{ fa.facture.numero }} déjà émise est au nom de {{ fa.facture.client }}.</div>{% endif %}</div>
+          </div>
+          <div class="ap-fa-b">
+            {% if fa.a_refaire %}
+            <a class="ap-doc" target="_blank" href="/session/{{ p.code }}/facturation/apercu?mail={{ d.identite.mail|urlencode }}"><i class="ti ti-eye" style="font-size:14px"></i>Voir la nouvelle</a>
+            <button type="button" class="ap-doc ap-doc-p" onclick="faRefaire('{{ p.code }}', this)" data-numero="{{ fa.facture.numero }}" data-nom="{{ fa.societe.nom if fa.societe else (d.identite.prenom ~ ' ' ~ d.identite.nom) }}"><i class="ti ti-refresh" style="font-size:14px"></i>Refaire la facture</button>
+            {% endif %}
+            <button type="button" class="ap-doc" onclick="faOuvrir('{{ p.code }}', this)"
+              data-nom="{{ fa.societe.nom if fa.societe }}" data-adresse="{{ fa.societe.adresse if fa.societe }}"
+              data-siret="{{ fa.numero }}" data-signe="{{ fa.signataire }}"><i class="ti ti-pencil" style="font-size:14px"></i>Modifier</button>
+          </div>
+        </div>
+        {% endif %}
         {% if p.docs %}
         <div class="ap-docs">
           {% for doc in p.docs %}
@@ -285,6 +330,70 @@
   </div>
 </div>
 <script>
+// AU NOM DE QUI FACTURER. Le SIRET remplit le nom et l'adresse depuis l'annuaire
+// public ; tout reste corrigeable a la main.
+var FA_MAIL = {{ d.identite.mail|tojson }};
+function faEch(s){ var e = document.createElement("div"); e.textContent = s || ""; return e.innerHTML.replace(/"/g, "&quot;"); }
+function faOuvrir(code, b){
+  var v = function(k){ return b.getAttribute("data-" + k) || ""; }, soc = !!v("nom");
+  dfmFenetre({titre: "Au nom de qui établir la facture ?", sous: "{{ d.identite.prenom }} {{ d.identite.nom }}", icone: "ti-file-invoice",
+    corps: '<label class="fa-r"><input type="radio" name="fa_mode" value="soi"' + (soc ? "" : " checked") + '>À son nom</label>'
+      + '<label class="fa-r"><input type="radio" name="fa_mode" value="societe"' + (soc ? " checked" : "") + '>Au nom d\'une société ou d\'un cabinet</label>'
+      + '<div id="fa_zone"><div class="fa-si"><label class="fa-ch">SIRET (facultatif)<input id="fa_siret" inputmode="numeric" value="' + faEch(v("siret")) + '"></label>'
+      + '<button type="button" class="btn btn-secondary" id="fa_ok">Rechercher</button></div>'
+      + '<label class="fa-ch">Nom de la société ou du cabinet<input id="fa_nom" value="' + faEch(v("nom")) + '"></label>'
+      + '<label class="fa-ch">Adresse<input id="fa_adresse" value="' + faEch(v("adresse")) + '"></label>'
+      + '<label class="fa-ch">Qui signe pour elle<input id="fa_signe" value="' + faEch(v("signe")) + '" placeholder="Vide : la personne inscrite"></label></div>'
+      + '<div class="fa-msg" id="fa_msg"></div>',
+    boutons: [{libelle: "Annuler", style: "neutre"},
+              {libelle: "Enregistrer", style: "primaire", garder: true, action: function(el){ faEnregistrer(code, el); }}],
+    apres: function(){
+      var maj = function(){ document.getElementById("fa_zone").style.display = faMode() === "societe" ? "" : "none"; };
+      document.querySelectorAll('input[name="fa_mode"]').forEach(function(x){ x.onchange = maj; });
+      document.getElementById("fa_ok").onclick = faChercher;
+      document.getElementById("fa_siret").onkeydown = function(e){ if(e.key === "Enter"){ e.preventDefault(); faChercher(); } };
+      maj();
+    }});
+}
+function faMode(){ var x = document.querySelector('input[name="fa_mode"]:checked'); return x ? x.value : "soi"; }
+function faDire(t, rouge){ var m = document.getElementById("fa_msg"); if(m){ m.textContent = t || ""; m.style.color = rouge ? "#b3372f" : "var(--muted)"; } }
+function faChercher(){
+  var n = document.getElementById("fa_siret").value;
+  if(!n.replace(/\D/g, "")){ faDire("Saisissez d'abord le SIRET.", true); return; }
+  faDire("Recherche dans l'annuaire des entreprises…");
+  fetch("/facturation/annuaire?siret=" + encodeURIComponent(n)).then(function(r){ return r.json(); }).then(function(j){
+    if(!j.ok){ faDire(j.message, true); return; }
+    document.getElementById("fa_nom").value = j.nom;
+    if(j.adresse) document.getElementById("fa_adresse").value = j.adresse;
+    faDire(j.fermee ? "Attention : l'annuaire donne cet établissement comme fermé." : "Trouvé. Corrigez si besoin.", j.fermee);
+  }).catch(function(e){ faDire("Recherche impossible : " + e.message, true); });
+}
+function faEnregistrer(code, el){
+  var fd = new FormData();
+  fd.append("mail", FA_MAIL); fd.append("mode", faMode());
+  [["nom","fa_nom"],["adresse","fa_adresse"],["siret","fa_siret"],["signataire","fa_signe"]].forEach(function(x){
+    fd.append(x[0], document.getElementById(x[1]).value); });
+  if(el) el.disabled = true;
+  fetch("/session/" + code + "/facturation", {method: "POST", body: fd}).then(function(r){ return r.json(); }).then(function(j){
+    if(!j.ok){ if(el) el.disabled = false; faDire(j.message, true); return; }
+    location.reload();
+  }).catch(function(e){ if(el) el.disabled = false; faDire("Erreur : " + e.message, true); });
+}
+function faRefaire(code, b){
+  var nom = b.getAttribute("data-nom"), num = b.getAttribute("data-numero");
+  dfmConfirmer({ton: "attention", titre: "Refaire la facture", sous: "Au nom de " + faEch(nom),
+    corps: "<p>Une nouvelle facture sera émise, sous un nouveau numéro. Elle annule et remplace la facture " + faEch(num)
+      + ", qui reste au registre.</p><p>Aucun mail ne part : vous l'enverrez depuis la session, avec « Envoyer facture ».</p>",
+    valider: "Refaire la facture", styleValider: "attention",
+    action: function(){
+      var fd = new FormData(); fd.append("mail", FA_MAIL);
+      b.disabled = true;
+      fetch("/session/" + code + "/facturation/refaire", {method: "POST", body: fd}).then(function(r){ return r.json(); }).then(function(j){
+        if(!j.ok){ b.disabled = false; dfmInfo("Facture non refaite", "<p>" + faEch(j.message) + "</p>", "danger"); return; }
+        location.reload();
+      }).catch(function(e){ b.disabled = false; dfmInfo("Erreur", "<p>" + faEch(e.message) + "</p>", "danger"); });
+    }});
+}
 function apFusionner(bouton){
   var mail = "{{ d.identite.mail }}";
   dfmConfirmer({ton: "attention", titre: "Fusionner les fiches",

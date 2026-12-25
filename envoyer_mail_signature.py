@@ -76,6 +76,22 @@ for ligne in a_contacter:
         intro = f"""<p>Merci pour ta demande d'inscription &agrave; la formation<br>
   &laquo; <strong>{S['titre_complet']}</strong> &raquo;,<br>
   qui aura lieu le <strong>{S['date_texte']}</strong>.</p>"""
+    # QUAND SA SOCIETE PAIE — 25/12/2026. La convention est etablie au nom de
+    # celle-ci : on le dit avant qu'il l'ouvre, et on nomme qui doit signer
+    # quand ce n'est pas lui (une assistante dont le cabinet paie).
+    import facturation as _fa
+    _pay = _fa.pour_convention(ligne)
+    _signe, _soi = _fa.signataire(ligne, _pay) if _pay else ("", True)
+    if _pay:
+        import html as _h
+        # La facture n'est promise que si elle suivra : le payeur a pu changer
+        # depuis le premier envoi de cette convention.
+        _aussi = (_fa.payeur(ligne) or {}).get("nom") == _pay["nom"]
+        intro += ("\n  <p>Comme tu l'as demand&eacute;, la convention est &eacute;tablie au nom de "
+                  "<strong>%s</strong>%s.%s</p>" % (
+                      _h.escape(_pay["nom"]), ", et la facture le sera aussi" if _aussi else "",
+                      "" if _soi else (" Elle doit &ecirc;tre sign&eacute;e par <strong>%s</strong> : "
+                                       "transmets-lui ce message." % _h.escape(_signe))))
     # LA CONVENTION PART EN PIECE JOINTE, comme le programme juste au-dessus.
     #
     # Elle voyageait avant sous forme de LIEN vers le Drive, affiche par la page
@@ -120,6 +136,10 @@ for ligne in a_contacter:
         # avant Esthetique 360 : jusque-la tout le monde payait le tarif de la
         # session. Un invite y verra « 0 € », ce que porte aussi sa convention.
         "montant": _montant_affiche(ligne, S),
+        # LA SOCIETE POUR LAQUELLE ON SIGNE, si ce n'est pas pour soi. Le nom du
+        # praticien reste celui de l'inscrit : c'est lui qui rattache la
+        # signature a sa ligne.
+        **({"client": _pay["nom"], "signataire": _signe} if _pay else {}),
         # PLUS DE PARAMETRE « convention » : la page masque son bouton quand il
         # est absent — « un bouton mort serait pire que pas de bouton », dit son
         # propre commentaire. Le document est desormais dans le mail.

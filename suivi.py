@@ -60,6 +60,12 @@ COL = {
     # deux colonnes ne servent qu'a dire POURQUOI ce prix — sur la convention,
     # sur la facture, a l'ecran. Au bout de la rangee, comme les precedentes.
     "code_promo": 53, "remise": 54,
+    # AU NOM DE QUI FACTURER — 25/12/2026. La SELARL, le cabinet, la societe qui
+    # paie a la place de la personne. Vides pour tous ceux qui paient eux-memes.
+    # Une seule porte pour les lire : facturation.payeur(), et
+    # facturation.pour_convention() pour l'acte signe.
+    "fact_nom": 55, "fact_adresse": 56, "fact_siret": 57, "fact_signataire": 58,
+    "fact_convention": 59,
 }
 
 # CE QUI N'OCCUPE PAS ENCORE UNE PLACE. Une file d'attente et une demande non

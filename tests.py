@@ -1253,8 +1253,8 @@ def tests_miroir_debloque():
              '"columnCount": len(_suivi.COL)' in app_)
     verifier("et n'est plus un nombre ecrit a la main",
              '"columnCount": 52' not in app_)
-    verifier("55 colonnes aujourd'hui, A..BC",
-             len(_sv.COL) == 55 and _sv.lettre_colonne(len(_sv.COL) - 1) == "BC",
+    verifier("60 colonnes aujourd'hui, A..BH",
+             len(_sv.COL) == 60 and _sv.lettre_colonne(len(_sv.COL) - 1) == "BH",
              "%d / %s" % (len(_sv.COL), _sv.lettre_colonne(len(_sv.COL) - 1)))
 
 
@@ -1355,7 +1355,7 @@ def tests_recu_facture_avant_paiement():
 
     Le recu etait saute pour un paiement unique et complet, au motif que sa
     facture partait acquittee. Pas pour Esthetique 360, qui facture des la
-    convention signee : Lea BAADARANI a regle 6 000 EUR en un virement et
+    convention signee : Une inscrite a regle 6 000 EUR en un virement et
     n'avait aucune piece disant qu'elle avait paye.
     """
     print()
@@ -1387,7 +1387,7 @@ def tests_recus_envoyes():
     """LE RECU PART TOUT SEUL — 16/12/2026, demande de Franck.
 
     Un recu etait fabrique, range, puis plus rien : il ne partait que si
-    quelqu'un pensait a l'envoyer. Lea BAADARANI avait regle 6 000 EUR sans
+    quelqu'un pensait a l'envoyer. Une inscrite avait regle 6 000 EUR sans
     rien recevoir. Il part maintenant au passage qui suit le versement.
     """
     import suivi as _sv
@@ -3204,7 +3204,9 @@ def tests_versements():
     verifier("avec lui, elle part a la convention signee",
              'l["signe_le"] and l["mail2_envoye_le"]' in gen)
     verifier("et porte la somme entiere", "montant_attendu" in gen)
-    verifier("sans bloc « acquittee »", "À régler avant le début" in gen)
+    import facture as _fac_c
+    verifier("sans bloc « acquittee »", "**_fac.A_REGLER_CYCLE" in gen
+             and _fac_c.A_REGLER_CYCLE["mention_reglement"].startswith("À régler avant le début"))
     verifier("un invite n'est jamais facture", 'not l.get("invite_le")' in gen)
     verifier("le reglage est sur la fiche",
              '"facture_a_l_inscription": bool(' in app_)
@@ -4808,13 +4810,13 @@ def tests_facture_autre_payeur():
         facture.fabriquer = lambda *a, **k: (rendus.append(facture.pour(*a, **k)), b"%PDF")[1]
         F.enregistrer("F2026-045", org, "", "Paul DURAND", code, "Cycle", 4750.0, unitaire=4750.0,
                       type_facture="individuel", date_facture="02/11/2026")
-        p = R.preparer(code, " PAUL@essai.test ", "SELARL du Dr DURAND", "4 place X, 75017 Paris", "491 500 781")
+        p = R.preparer(code, " PAUL@essai.test ", "SELARL du Dr DURAND", "4 place X, 75017 Paris", "123 456 782")
         R.fabriquer(p)
         verifier("preparer et montrer n'ecrivent rien", not ecrits and not notes and not ranges and len(F.tout()) == 1)
         d = rendus[-1]
         verifier("le payeur, son adresse et son SIREN y sont",
                  (d["destinataire"], d["adresse_client"], d["siren_client"]) ==
-                 ("SELARL du Dr DURAND", "4 place X, 75017 Paris", "491 500 781"), d)
+                 ("SELARL du Dr DURAND", "4 place X, 75017 Paris", "123 456 782"), d)
         verifier("une societe n'est pas « Docteur »", d["civilite"] == "")
         verifier("la personne formee reste nommee", d["participant"] == "Docteur Paul DURAND")
         verifier("deja payee, elle sort acquittee", (d["paiement"] or {}).get("le") == "18/12/2026")
@@ -4822,7 +4824,7 @@ def tests_facture_autre_payeur():
         import app as A
         with A.app.app_context():
             page = facture.html(d)
-            verifier("tout cela s'imprime", all(x in page for x in ("4 place X, 75017 Paris", "491 500 781",
+            verifier("tout cela s'imprime", all(x in page for x in ("4 place X, 75017 Paris", "123 456 782",
                                                 "Docteur Paul DURAND", "annule et remplace")))
             simple = facture.html(facture.pour(fiche, "F1", "Paul DURAND", 975.0, 1, civilite="Docteur "))
         verifier("une facture ordinaire ne change pas", "SIREN&nbsp;" not in simple and "Participant" not in simple)
@@ -4854,6 +4856,205 @@ def tests_facture_autre_payeur():
          journal.ecrire, documents.ranger, facture.fabriquer) = garde
 
 
+def tests_facturation_societe():
+    """LA SOCIETE QUI PAIE, DEMANDEE DES L'INSCRIPTION — 25/12/2026. Convention,
+    facture et recu a son nom ; tout le reste, et toutes les autres personnes,
+    sans un mot de change."""
+    print("\n  LA FACTURE AU NOM DE SA SOCIETE, DES L'INSCRIPTION")
+    import json as _js
+    import runpy
+    base = _isoler()
+    import app as A
+    import convention as CV
+    import documents
+    import facturation as FA
+    import facture
+    import factures as F
+    import importer_demandes as imp
+    import inscription as I
+    import invitations as inv
+    import refaire_facture as R
+    import sessions as _s
+    import suivi
+
+    print("    le numero")
+    verifier("un SIRET, un SIREN, avec ou sans espaces",
+             all(FA.numero_valide(x) for x in ("12345678200010", "123 456 782 00010", "123456782")))
+    verifier("un chiffre faux se voit", not FA.numero_valide("12345678200011"))
+    verifier("La Poste a sa propre cle", FA.numero_valide("35600000000048"))
+    verifier("ni vide, ni trop court", not FA.numero_valide("") and not FA.numero_valide("4915"))
+    lu = FA.lire_annuaire({"results": [{"siren": "123456782", "nom_raison_sociale": "SELARL X", "etat_administratif": "A",
+                           "siege": {"siret": "12345678200028", "adresse": "9 RUE Z 75001 PARIS"},
+                           "matching_etablissements": [{"siret": "12345678200010", "adresse": "4 PLACE Y 75017 PARIS",
+                                                        "etat_administratif": "F"}]}]}, "12345678200010")
+    verifier("l'annuaire rend l'etablissement demande, pas le siege",
+             lu["adresse"] == "4 PLACE Y, 75017 PARIS" and lu["fermee"], lu)
+    verifier("une adresse confidentielle ne s'imprime pas",
+             FA.adresse_lisible("[NON-DIFFUSIBLE] 75017 PARIS") == "")
+
+    print("    ce que l'import retient")
+    code, org = FICHE["code"], "mon-organisme"
+    garde = (_s.SESSIONS.get(code), _s.session, _s.etat, _s.organisme_de, _s.est_client, suivi.session,
+             suivi.rafraichir_statuts, I.marquer_importee, inv.FICHIER, F._FICHIER, documents.ranger,
+             facture.fabriquer, CV._images, CV.fabriquer, sys.argv, A._of_garde)
+    fiche = dict(FICHE, places_max=20, mode="individuel", organisme_code=org)
+    ranges, rendus = [], []
+    try:
+        _s.SESSIONS[code] = fiche
+        _s.session = lambda c=None: dict(fiche)
+        _s.etat = lambda c=None: {"statut_session": "ouverte"}
+        _s.organisme_de = lambda c=None: org
+        suivi.session = _s.session
+        suivi.rafraichir_statuts = lambda *a, **k: None
+        I.marquer_importee = lambda ident: None
+        inv.FICHIER = os.path.join(tempfile.mkdtemp(prefix="dfm-inv-"), "invitations.json")
+        F._FICHIER = os.path.join(tempfile.mkdtemp(prefix="dfm-soc-"), "factures.json")
+        documents.ranger = lambda c, cat, nom, o, pousser=True: (ranges.append(nom), ("documents/x/" + nom, "", ""))[1]
+        facture.fabriquer = lambda *a, **k: (rendus.append(facture.pour(*a, **k)), b"%PDF")[1]
+        CV._images = lambda c=None: ("data:sig", "data:tam", [])
+
+        def lignes():
+            return {l["nom"]: l for l in suivi.lire_lignes_de(code)}
+        SOC = {"fact_nom": "SELARL DU DR DURAND", "fact_adresse": "4 place Y, 75017 Paris",
+               "fact_siret": "123 456 782 00010", "fact_signataire": "Paul DURAND"}
+        inv.poser(code, "cadeau@essai.test", par="Franck")
+        imp.traiter(code, [dict(_demande("DURAND", "Paul", "paul@essai.test", ident=1), **SOC),
+                           _demande("SEULE", "Anne", "anne@essai.test", ident=2),
+                           dict(_demande("CADEAU", "Alice", "cadeau@essai.test", ident=3), **SOC),
+                           dict(_demande("PETIT", "Léa", "lea@essai.test", ident=4), **dict(
+                               SOC, fact_nom="Cabinet Blanc", fact_signataire="Dr Zoé Blanc",
+                               fact_siret="123")), ])
+        # La fonction d'une assistante, posee apres coup : _demande ecrit « dentiste ».
+        suivi.ecrire(lignes()["PETIT"]["_numero"], "fonction", "Assistant(e) dentaire", code)
+        L = lignes()
+        verifier("la societe est sur la ligne, SIRET sans espaces",
+                 (L["DURAND"]["fact_nom"], L["DURAND"]["fact_siret"]) == ("SELARL DU DR DURAND", "12345678200010"), L["DURAND"])
+        verifier("celle qui paie elle-meme n'a rien", not any(L["SEULE"][c] for c in FA.CHAMPS) and FA.payeur(L["SEULE"]) is None)
+        verifier("un invite n'a pas de payeur", FA.payeur(L["CADEAU"]) is None)
+        verifier("un SIRET illisible est ecarte, l'inscription tient",
+                 L["PETIT"]["fact_nom"] == "Cabinet Blanc" and L["PETIT"]["fact_siret"] == "", L["PETIT"])
+        imp.traiter(code, [dict(_demande("SEULE", "Anne", "anne@essai.test", ident=5), **dict(SOC, fact_nom="SELARL ANNE",
+                                                                                       fact_signataire=""))])
+        verifier("en renvoyant le formulaire, on peut donner sa societe apres coup",
+                 lignes()["SEULE"]["fact_nom"] == "SELARL ANNE")
+        FA.poser(lignes()["SEULE"], None, code)
+        verifier("et revenir a son nom", FA.payeur(lignes()["SEULE"]) is None)
+
+        print("    la convention")
+        d, souci = CV.pour(code, ligne=L["DURAND"])
+        verifier("la societe est le Client, la personne le Stagiaire", d and d["seconde_partie"] ==
+                 "SELARL DU DR DURAND, 4 place Y, 75017 Paris (Siret : 123 456 782 00010), représentée par "
+                 "Docteur Paul DURAND, désignée ci-après « le Client », pour la formation de Docteur Paul DURAND, "
+                 "ci-après « le Stagiaire ».", d and d["seconde_partie"])
+        verifier("elle est nommee sous la signature", d["client_denomination"] == "SELARL DU DR DURAND")
+        verifier("le participant reste la personne", d["participants"][0]["nom"] == "Paul DURAND")
+        page = CV.html(d)
+        verifier("c'est le Client qui paie", "le Client\n  s'acquittera" in page and "Pour le Client" in page)
+        p = CV.html(CV.pour(code, ligne=L["PETIT"])[0])
+        verifier("le responsable signe pour une assistante",
+                 "représentée par Dr Zoé Blanc" in p and "pour la formation de Léa PETIT" in p and "Docteur Léa" not in p)
+        s = CV.pour(code, ligne=L["SEULE"])[0]
+        verifier("sans societe, l'acte d'avant", s["seconde_partie"] ==
+                 "Docteur Anne SEULE, désigné ci-après « le Stagiaire »." and s["client_denomination"] == ""
+                 and "l'employeur" in CV.html(s))
+        cyc = CV.html(dict(d, cycle=True, nb_modules=5, modules=[]))
+        verifier("dans un cycle aussi : l'argent au Client, la formation au Stagiaire",
+                 all(x in cyc for x in ("Le Client s'engage à solder", "En cas de dédit par le Client plus",
+                                        "le Stagiaire peut reporter", "sont remboursées au Client", "Pour le Client")))
+        cyc = CV.html(dict(s, cycle=True, nb_modules=5, modules=[]))
+        verifier("et un cycle paye par la personne ne change pas",
+                 all(x in cyc for x in ("Le Stagiaire s'engage à solder", "En cas de dédit par le Stagiaire plus",
+                                        "lui sont remboursées.</p>", '<div class="q">Le Stagiaire</div>')))
+
+        print("    on signe ce qu'on a lu")
+        n = L["DURAND"]["_numero"]
+        suivi.ecrire(n, "mail1_envoye_le", "25/12/2026 10:00", code)
+        FA.poser(lignes()["DURAND"], None, code)
+        l = lignes()["DURAND"]
+        verifier("changer apres l'envoi ne touche plus la convention",
+                 FA.payeur(l) is None and FA.pour_convention(l)["nom"] == "SELARL DU DR DURAND", l)
+        verifier("la fiche le dit", "déjà envoyée reste au nom de SELARL DU DR DURAND" in FA.etat(l, code)["convention"])
+        FA.poser(l, dict(SOC, fact_nom="AUTRE SAS"), code)
+        verifier("meme au second changement", FA.pour_convention(lignes()["DURAND"])["nom"] == "SELARL DU DR DURAND")
+        suivi.ecrire(lignes()["SEULE"]["_numero"], "mail1_envoye_le", "25/12/2026 10:00", code)
+        FA.poser(lignes()["SEULE"], dict(SOC), code)
+        verifier("et une convention partie a son nom y reste", FA.pour_convention(lignes()["SEULE"]) is None)
+        FA.poser(lignes()["SEULE"], None, code)
+        FA.poser(lignes()["DURAND"], dict(SOC), code)
+
+        print("    la facture nait au bon nom")
+        for qui in ("DURAND", "SEULE"):
+            suivi.ecrire_plusieurs(lignes()[qui]["_numero"], {"paiement_recu_le": "26/12/2026", "montant_recu": "975",
+                                                             "mode_paiement": "Virement"}, code)
+        sys.argv = ["generer_factures.py", code]
+        runpy.run_path(os.path.join(DOSSIER, "generer_factures.py"), run_name="essai_factures")
+        reg = {F.personne_de(e): e for e in F.tout().values()}
+        e = reg.get("Paul DURAND") or {}
+        verifier("au nom de la societe, avec la personne au registre",
+                 (e.get("client"), e.get("personne"), e.get("client_siren")) ==
+                 ("SELARL DU DR DURAND", "Paul DURAND", "123456782"), e)
+        r = next(x for x in rendus if x["destinataire"].startswith("SELARL"))
+        verifier("adresse, SIREN, participant ; pas de « Docteur » devant une societe",
+                 (r["adresse_client"], r["siren_client"], r["participant"], r["civilite"]) ==
+                 ("4 place Y, 75017 Paris", "123 456 782", "Docteur Paul DURAND", ""), r)
+        o = next(x for x in rendus if x["destinataire"] == "Anne SEULE")
+        verifier("l'autre facture est celle d'avant", (o["civilite"], o["adresse_client"], o["participant"]) == ("Docteur ", "", "")
+                 and "personne" not in reg["Anne SEULE"], reg["Anne SEULE"])
+        verifier("rien a refaire", FA.etat(lignes()["DURAND"], code)["a_refaire"] is False
+                 and FA.etat(lignes()["SEULE"], code)["a_refaire"] is False)
+
+        print("    changer d'avis une fois la facture emise")
+        FA.poser(lignes()["SEULE"], dict(SOC, fact_nom="SELARL ANNE", fact_signataire=""), code)
+        e = FA.etat(lignes()["SEULE"], code)
+        verifier("la fiche propose de la refaire", e["a_refaire"] and e["facture"]["client"] == "Anne SEULE", e)
+        A._of_garde = lambda quoi: "profil incomplet"
+        with A.app.test_request_context(method="POST", data={"mail": "anne@essai.test"}):
+            verifier("un organisme incomplet n'emet rien", not A.facturation_refaire(code).get_json()["ok"]
+                     and len(F.tout()) == 2)
+        A._of_garde = lambda quoi: None
+        with A.app.test_request_context(method="POST", data={"mail": "anne@essai.test"}):
+            rep = A.facturation_refaire(code).get_json()
+        verifier("le bouton la refait", rep.get("ok") and rep["au_nom"] == "SELARL ANNE", rep)
+        verifier("l'ancienne est remplacee", F.tout()[rep["remplace"]].get("remplacee_par") == rep["numero"])
+        with A.app.test_request_context(method="POST", data={"mail": "anne@essai.test"}):
+            deux = A.facturation_refaire(code).get_json()
+        verifier("un second clic n'en emet pas une de plus", not deux["ok"], deux)
+        FA.poser(lignes()["SEULE"], dict(SOC, fact_nom="SELARL ANNE", fact_adresse="5 rue W, 75002 Paris"), code)
+        verifier("une adresse corrigee se voit aussi", FA.etat(lignes()["SEULE"], code)["a_refaire"])
+        FA.poser(lignes()["SEULE"], None, code)
+        R.emettre(A._facture_a_refaire(code, "anne@essai.test"))
+        verifier("retour a son nom : la facture redevient ordinaire",
+                 (rendus[-1]["destinataire"], rendus[-1]["civilite"], rendus[-1]["participant"]) ==
+                 ("Anne SEULE", "Docteur ", ""), rendus[-1])
+        verifier("et plus rien n'est a refaire", not FA.etat(lignes()["SEULE"], code)["a_refaire"])
+
+        print("    la fiche de l'apprenant")
+        with A.app.test_request_context(method="POST", data={"mail": "lea@essai.test", "mode": "societe",
+                                                             "nom": "Cabinet Blanc", "adresse": "1 rue V", "signataire": ""}):
+            rep = A.facturation_poser(code).get_json()
+        verifier("une assistante ne signe pas pour le cabinet", not rep["ok"] and "assistante" in rep["message"], rep)
+        with A.app.test_request_context(method="POST", data={"mail": "lea@essai.test", "mode": "societe", "nom": "Cabinet Blanc",
+                                                             "adresse": "1 rue V", "siret": "12", "signataire": "Dr Blanc"}):
+            rep = A.facturation_poser(code).get_json()
+        verifier("un SIRET faux est refuse", not rep["ok"], rep)
+        verifier("un invite n'a pas la rubrique", FA.etat(lignes()["CADEAU"], code) is None)
+    finally:
+        (ancienne, _s.session, _s.etat, _s.organisme_de, _s.est_client, suivi.session, suivi.rafraichir_statuts,
+         I.marquer_importee, inv.FICHIER, F._FICHIER, documents.ranger, facture.fabriquer, CV._images,
+         CV.fabriquer, sys.argv, A._of_garde) = garde
+        if ancienne is None:
+            _s.SESSIONS.pop(code, None)
+        else:
+            _s.SESSIONS[code] = ancienne
+
+    print("    le site public")
+    js = open(os.path.join(DOSSIER, "site-signature", "netlify", "functions", "inscrire.js"), encoding="utf-8").read()
+    page = open(os.path.join(DOSSIER, "site-signature", "inscription.html"), encoding="utf-8").read()
+    verifier("le site envoie exactement les champs que DFM attend",
+             all(c in js and c in page for c in FA.CHAMPS) and all(c in suivi.COL for c in FA.CHAMPS))
+    verifier("« a mon nom » est coche d'avance", "premier.checked = true" in page)
+
+
 def main():
     print()
     print("  LES TESTS DE DFM")
@@ -4869,7 +5070,7 @@ def main():
                   tests_relances_en_modeles, tests_versements,
                   tests_ordre_de_la_chaine, tests_mur_smtp,
                   tests_lien_produit, tests_questionnaires_sans_action,
-                  tests_guet_questionnaires, tests_alerte_a_compteur, tests_echecs_alternes, tests_codes_promo, tests_certificats, tests_objectifs_attestation, tests_mail_du_certificat, tests_certificats_a_imprimer, tests_accuse_selon_situation, tests_fiche_session_deux_presentations, tests_onglet_invitations, tests_chrome_sans_restes, tests_date_limite_a_l_ecran, tests_rappel_reglement_cycle, tests_bilan_pedagogique, tests_reglements_sans_demandes, tests_mentions_et_presences, tests_sauvegarde_externe, tests_pre_dfm, tests_comptabilite, tests_ajout_apres_coup, tests_envois_retenus_et_rectificatives, tests_facture_autre_payeur, tests_ventes_et_avoirs,
+                  tests_guet_questionnaires, tests_alerte_a_compteur, tests_echecs_alternes, tests_codes_promo, tests_certificats, tests_objectifs_attestation, tests_mail_du_certificat, tests_certificats_a_imprimer, tests_accuse_selon_situation, tests_fiche_session_deux_presentations, tests_onglet_invitations, tests_chrome_sans_restes, tests_date_limite_a_l_ecran, tests_rappel_reglement_cycle, tests_bilan_pedagogique, tests_reglements_sans_demandes, tests_mentions_et_presences, tests_sauvegarde_externe, tests_pre_dfm, tests_comptabilite, tests_ajout_apres_coup, tests_envois_retenus_et_rectificatives, tests_facture_autre_payeur, tests_facturation_societe, tests_ventes_et_avoirs,
                   tests_archive_et_verrous, tests_attestations_par_vagues,
                   tests_inscrite_a_la_main, tests_miroir_debloque, tests_miroir_elargit, tests_recu_facture_avant_paiement, tests_recus_envoyes, tests_dossier_preuves_pieces,
                   tests_renvoi_apres_annulation, tests_mails_non_delivres,

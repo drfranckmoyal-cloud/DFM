@@ -1,8 +1,8 @@
 """Envoie chaque recu etabli et pas encore parti — 16/12/2026.
 
 POURQUOI. Un recu etait fabrique a l'enregistrement d'un versement, range,
-puis plus rien : il ne partait que si quelqu'un pensait a l'envoyer. Lea
-BAADARANI a regle ses 6 000 EUR d'Esthetique 360 le 15/12/2026 et n'aurait rien
+puis plus rien : il ne partait que si quelqu'un pensait a l'envoyer. Une
+inscrite a regle ses 6 000 EUR d'Esthetique 360 le 15/12/2026 et n'aurait rien
 recu. Franck : « il faut regler ce probleme dans DFM pour que ca ne se
 reproduise plus ».
 

@@ -21,7 +21,7 @@ from datetime import datetime
 
 
 def pour(S, reference, destinataire, versement, verse, du, civilite="",
-         numero_facture="", echeance=""):
+         numero_facture="", echeance="", adresse_client="", participant=""):
     """Le dossier d'un recu, pret pour le gabarit.
 
     `versement` est l'un des dictionnaires rendus par suivi.versements().
@@ -65,6 +65,9 @@ def pour(S, reference, destinataire, versement, verse, du, civilite="",
         "date_facture": datetime.now().strftime("%d/%m/%Y"),
         "civilite": civilite,
         "destinataire": destinataire,
+        # LA SOCIETE QUI PAIE, quand ce n'est pas la personne formee (25/12/2026).
+        "adresse_client": (adresse_client or "").strip(),
+        "participant": (participant or "").strip(),
         "titre_formation": S.get("titre_complet") or S.get("nom_formation") or "",
         "date_formation": j.get("texte") or S.get("date_texte") or "",
         "paiement": {"le": (versement or {}).get("le") or "",
@@ -102,7 +105,7 @@ def a_envoyer(lignes):
     RECU ENVOYE TOUT SEUL — 16/12/2026, demande de Franck : « il faut regler ce
     probleme dans DFM pour que ca ne se reproduise plus ». Un recu etait
     fabrique et range, puis plus rien : il ne partait que si quelqu'un pensait
-    a l'envoyer. Lea BAADARANI avait regle ses 6 000 EUR sans rien recevoir.
+    a l'envoyer. Une inscrite avait regle ses 6 000 EUR sans rien recevoir.
 
     « rang » compte a partir de 1, comme la reference du recu. Un invite n'a
     rien a recevoir, meme si un versement a ete saisi par erreur.

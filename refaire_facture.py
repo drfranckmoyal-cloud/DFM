@@ -1,9 +1,9 @@
 """Refaire une facture deja emise au nom d'un autre payeur — 25/12/2026.
 
     venv/bin/python refaire_facture.py <session> <mail> --au-nom "SELARL ..." \\
-        --adresse "4 place X, 75017 Paris" --siren 491500781 [--apercu essai.pdf | --emettre]
+        --adresse "4 place X, 75017 Paris" --siren 123456782 [--apercu essai.pdf | --emettre]
 
-LE CAS. Jeremy Amzalag regle Esthetique 360, puis demande sa facture au nom de
+LE CAS. Un inscrit regle Esthetique 360, puis demande sa facture au nom de
 sa SELARL. Une facture emise ne se modifie pas : on en emet une nouvelle, sous
 un nouveau numero, qui « annule et remplace » la premiere. Le montant, la
 formation et la personne formee ne bougent pas ; seul le payeur change.
@@ -34,6 +34,19 @@ def en_vigueur(code, organisme, personne):
     return max(bonnes, key=lambda e: e.get("numero") or "") if bonnes else None
 
 
+def a_jour(facture, au_nom, adresse="", siren=""):
+    """Cette facture porte-t-elle deja ce payeur ? Le nom d'abord ; l'adresse et
+    le SIREN seulement si le registre les a gardes (depuis le 25/12/2026)."""
+    def cle(x):
+        return " ".join(str(x or "").split()).lower()
+    if cle(facture.get("client")) != cle(au_nom):
+        return False
+    if not adresse and not siren:
+        return True                 # seul le nom a ete donne : seul le nom compte
+    return all(not cle(facture.get(k)) or cle(facture.get(k)) == cle(v)
+               for k, v in (("client_adresse", adresse), ("client_siren", siren)))
+
+
 def preparer(code, mail, au_nom, adresse="", siren=""):
     """Tout ce qu'il faut pour la nouvelle facture. Leve ValueError, en clair,
     si elle ne doit pas etre faite. N'ecrit rien."""
@@ -54,30 +67,46 @@ def preparer(code, mail, au_nom, adresse="", siren=""):
     ancienne = en_vigueur(code, org, personne)
     if not ancienne:
         raise ValueError("Aucune facture en vigueur au nom de %s : rien a remplacer." % personne)
-    if (ancienne.get("client") or "").strip().lower() == au_nom.lower():
+    siren = "".join(c for c in str(siren or "") if c.isdigit())[:9]
+    if a_jour(ancienne, au_nom, adresse, siren):
         raise ValueError("La facture %s est deja au nom de %s." % (ancienne["numero"], au_nom))
     return {"S": S, "code": code, "organisme": org, "ligne": ligne, "personne": personne,
+            # RETOUR A SON NOM PROPRE : la facture reprend sa forme ordinaire.
+            "soi_meme": au_nom.lower() == " ".join(personne.split()).lower(),
             "ancienne": ancienne, "au_nom": au_nom, "adresse": (adresse or "").strip(),
-            "siren": "".join(c for c in str(siren or "") if c.isdigit()),
+            "siren": siren,
             "montant": float(ancienne.get("total") or 0),
             "numero": F.prochain_numero(org)}
 
 
 def fabriquer(p):
     """Les octets du PDF. Une facture deja reglee sort acquittee."""
+    import codes_promo
+    import facturation
     import facture
+    import sessions as _s
     l = p["ligne"]
     suite = {}
     if (l.get("paiement_recu_le") or "").strip():
         suite["paiement"] = {"le": l["paiement_recu_le"], "mode": (l.get("mode_paiement") or "virement").lower(),
                              "reference": l.get("reference_paiement") or "-"}
+    elif (_s.FORMATIONS.get(p["S"].get("formation") or "") or {}).get("facture_a_l_inscription"):
+        suite.update(facture.A_REGLER_CYCLE)
     else:
         suite["mention_reglement"] = "À régler"
         suite["ligne_reglement"] = "Par virement sur le compte ci-dessous."
+    # LA REMISE D'UN CODE PROMO SE LIT AUSSI SUR LA RECTIFICATIVE : elle explique
+    # le prix, et la loi la veut sur la facture.
+    remise, code = codes_promo.remise_de(l, p["S"].get("tarif"), p["montant"])
+    if remise:
+        suite["remise"] = {"code": code, "montant": remise}
+    if p["soi_meme"]:
+        suite["civilite"] = "Docteur "
+    else:
+        suite.update(adresse_client=p["adresse"], siren_client=p["siren"],
+                     participant=facturation.nom_du_participant(l))
     return facture.fabriquer(
         p["S"], p["numero"], p["au_nom"], p["montant"], 1,
-        adresse_client=p["adresse"], siren_client=p["siren"],
-        participant="Docteur " + p["personne"],
         rectifie={"numero": p["ancienne"]["numero"], "date": p["ancienne"].get("date") or ""}, **suite)
 
 
@@ -98,12 +127,18 @@ def emettre(p):
     F.enregistrer(p["numero"], p["organisme"], "", p["au_nom"], p["code"],
                   p["ancienne"].get("formation") or "", p["montant"], participants=1,
                   unitaire=p["montant"], lien=lien or ref, type_facture=p["ancienne"].get("type") or "individuel",
-                  personne=p["personne"])
+                  personne=p["personne"], adresse=p["adresse"], siren=p["siren"])
     F.marquer_remplacee(p["ancienne"]["numero"], p["numero"], p["organisme"],
                         motif="nouveau destinataire : %s" % p["au_nom"])
-    suivi.ecrire_plusieurs(p["ligne"]["_numero"],
-                           {"lien_facture": adresse_ecran,
-                            "facture_le": datetime.now().strftime("%d/%m/%Y %H:%M")}, p["code"])
+    ecritures = {"lien_facture": adresse_ecran,
+                 "facture_le": datetime.now().strftime("%d/%m/%Y %H:%M")}
+    # LA LIGNE RETIENT LE PAYEUR : ses prochains recus porteront le meme nom.
+    import facturation
+    connu = facturation.payeur(p["ligne"]) or {}
+    if not p["soi_meme"] and (connu.get("nom") or "").lower() != p["au_nom"].lower():
+        ecritures.update(facturation.ecritures(p["ligne"], {
+            "fact_nom": p["au_nom"], "fact_adresse": p["adresse"], "fact_siret": p["siren"]}))
+    suivi.ecrire_plusieurs(p["ligne"]["_numero"], ecritures, p["code"])
     journal.ecrire("Facture rectificative émise", p["personne"],
                    "%s au nom de %s — annule et remplace la facture %s du %s"
                    % (p["numero"], p["au_nom"], p["ancienne"]["numero"], p["ancienne"].get("date") or "?"),

@@ -3213,8 +3213,13 @@ def _poser_recu(S, code, ligne, liste, rang, verse, du, solde):
                 break
     except Exception:
         numero_facture = ""
-    octets = _recu.fabriquer(S, ref, nom_prenom, liste[rang - 1], verse, du,
-                             civilite="Docteur ", numero_facture=numero_facture,
+    # LE RECU SUIT LA FACTURE : au nom de la societe quand c'est elle qui paie.
+    import facturation as _fa
+    _pay = _fa.payeur(ligne)
+    _qui = ({"adresse_client": _pay["adresse"], "participant": _fa.nom_du_participant(ligne)}
+            if _pay else {"civilite": "Docteur "})
+    octets = _recu.fabriquer(S, ref, _pay["nom"] if _pay else nom_prenom, liste[rang - 1], verse, du,
+                             numero_facture=numero_facture, **_qui,
                              echeance="avant le début du dernier module"
                              if (S.get("modules") or []) else "")
     _r, lien, souci = documents.ranger(code, "recu", "Recu %s - %s.pdf" % (ref, nom_prenom),
@@ -3367,7 +3372,7 @@ def enregistrer_reglement(code):
     #
     # SAUF QUAND LA FACTURE A PRECEDE LE PAIEMENT — 15/12/2026. Esthetique 360
     # facture des la convention signee : la facture est « a regler », avec
-    # l'IBAN, et ne deviendra jamais acquittee. Lea BAADARANI a regle ses
+    # l'IBAN, et ne deviendra jamais acquittee. Une inscrite a regle ses
     # 6 000 EUR en un seul virement : sans recu, elle n'avait aucune piece qui
     # dise qu'elle a paye — celle que reclame le FIF-PL pour rembourser.
     lien_recu, souci_recu = "", ""
@@ -6911,6 +6916,110 @@ def envoyer_recap(code, mail):
     except Exception:
         pass
     return jsonify({"ok": True, "nom": r["nom"], "mail": r["mail"]})
+def _facturation_de(ligne, code):
+    """Au nom de qui on facture cette personne. None quand la question ne se
+    pose pas : invite, annule, ou session dont le client paie pour tous."""
+    if SESSIONS_MOD.est_client(code):
+        return None
+    try:
+        import facturation
+        return facturation.etat(ligne, code)
+    except Exception:
+        return None
+
+
+def _ligne_de(code, mail):
+    """L'inscription en cours a cette adresse, ou None."""
+    import suivi as _suivi
+    mail = (mail or "").strip().lower()
+    return next((l for l in _suivi.lire_lignes_de(code)
+                 if (l.get("mail") or "").strip().lower() == mail and not l.get("annule_le")), None)
+
+
+@app.route("/facturation/annuaire")
+def facturation_annuaire():
+    """Le nom et l'adresse d'une societe d'apres son SIRET, par l'annuaire public."""
+    import facturation
+    try:
+        r = facturation.chercher(request.args.get("siret") or "")
+    except ValueError as e:
+        return jsonify({"ok": False, "message": str(e)})
+    return jsonify({"ok": True, **r})
+
+
+@app.route("/session/<code>/facturation", methods=["POST"])
+def facturation_poser(code):
+    """Change le nom auquel la facture sera — ou aurait du etre — etablie.
+
+    N'EMET RIEN : une facture deja partie se refait par le bouton d'a cote,
+    parce qu'un numero de facture ne se rend pas.
+    """
+    if code not in SESSIONS:
+        return jsonify({"ok": False, "message": "Session inconnue"})
+    import facturation
+    ligne = _ligne_de(code, request.form.get("mail"))
+    if not ligne:
+        return jsonify({"ok": False, "message": "Inscription introuvable sur cette session."})
+    valeurs = None
+    if (request.form.get("mode") or "") == "societe":
+        valeurs, souci = facturation.verifier(
+            request.form.get("nom"), request.form.get("adresse"), request.form.get("siret"),
+            request.form.get("signataire"), ligne)
+        if souci:
+            return jsonify({"ok": False, "message": souci})
+    try:
+        facturation.poser(ligne, valeurs, code)
+    except Exception as e:
+        return jsonify({"ok": False, "message": "Enregistrement impossible : " + str(e)[:160]})
+    return jsonify({"ok": True, "etat": facturation.etat(ligne, code)})
+
+
+def _facture_a_refaire(code, mail):
+    """Le dossier de la rectificative. Leve ValueError, en clair."""
+    import facturation
+    import refaire_facture
+    if code not in SESSIONS:
+        raise ValueError("Session inconnue.")
+    ligne = _ligne_de(code, mail)
+    if not ligne:
+        raise ValueError("Inscription introuvable sur cette session.")
+    p = facturation.payeur(ligne)
+    return refaire_facture.preparer(
+        code, mail, p["nom"] if p else refaire_facture._nom(ligne),
+        p["adresse"] if p else "", p["siren"] if p else "")
+
+
+@app.route("/session/<code>/facturation/apercu")
+def facturation_apercu(code):
+    """La nouvelle facture, montree avant d'etre emise. Rien n'est ecrit."""
+    from flask import Response
+    import refaire_facture
+    try:
+        octets = refaire_facture.fabriquer(_facture_a_refaire(code, request.args.get("mail")))
+    except ValueError as e:
+        return Response(str(e), status=409, mimetype="text/plain; charset=utf-8")
+    return Response(octets, mimetype="application/pdf",
+                    headers={"Content-Disposition": "inline; filename=apercu-facture.pdf"})
+
+
+@app.route("/session/<code>/facturation/refaire", methods=["POST"])
+def facturation_refaire(code):
+    """Emet la rectificative et annule l'ancienne. AUCUN MAIL NE PART."""
+    _g = _of_garde("facture")
+    if _g:
+        return jsonify({"ok": False, "message": _g})
+    import refaire_facture
+    try:
+        p = _facture_a_refaire(code, request.form.get("mail"))
+        refaire_facture.emettre(p)
+    except ValueError as e:
+        return jsonify({"ok": False, "message": str(e)})
+    except Exception as e:
+        return jsonify({"ok": False, "message": "La facture n'a pas été refaite : " + str(e)[:160]})
+    return jsonify({"ok": True, "numero": p["numero"], "remplace": p["ancienne"]["numero"],
+                    "au_nom": p["au_nom"]})
+
+
 def _ap_dossier(mail):
     import suivi as _suivi
     import questionnaires as Q
@@ -6972,6 +7081,7 @@ def _ap_dossier(mail):
                 "debut": S.get("date_debut") or "", "adresse": S.get("adresse") or "",
                 "montant_du": du, "montant_recu": montant, "statut": statut,
                 "code_promo": d.get("code_promo") or "", "remise": d.get("remise") or "",
+                "facturation": _facturation_de(d, code),
                 "annule": bool(d.get("annule_le")), "present": bool(d.get("present")),
                 "score_init": nb(d.get("score_init")), "score_fin": nb(d.get("score_fin")),
                 "satisfaction": nb(d.get("note_satisfaction")),

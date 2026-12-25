@@ -34,9 +34,21 @@ def _montant(x):
 
 
 def _siren(x):
-    """« 491500781 » -> « 491 500 781 » ; un numero incomplet ne s'imprime pas."""
+    """« 123456782 » -> « 123 456 782 » ; un numero incomplet ne s'imprime pas.
+    D'un SIRET on garde les neuf premiers chiffres : c'est le SIREN du client
+    que la loi demande sur une facture entre professionnels."""
     c = "".join(k for k in str(x or "") if k.isdigit())
-    return "%s %s %s" % (c[:3], c[3:6], c[6:]) if len(c) == 9 else ""
+    return "%s %s %s" % (c[:3], c[3:6], c[6:9]) if len(c) in (9, 14) else ""
+
+
+# LA MENTION D'UNE FACTURE EMISE AVANT LE REGLEMENT, pour un cycle paye en
+# plusieurs fois. Ecrite une fois : la facture d'origine et sa rectificative
+# doivent dire la meme chose.
+A_REGLER_CYCLE = {
+    "mention_reglement": "À régler avant le début du dernier module",
+    "ligne_reglement": "Par virement sur le compte ci-dessous. Le règlement peut être échelonné ; "
+                       "chaque versement donne lieu à un reçu.",
+}
 
 
 def _jours(S):

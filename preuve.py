@@ -291,6 +291,8 @@ def _factures_de(code_session, ligne):
                 note = "remplace la facture %s" % f["remplace"]
                 if f.get("personne"):
                     note += " — au nom de %s" % (f.get("client") or "")
+            elif f.get("personne"):
+                note = "au nom de %s" % (f.get("client") or "")
             else:
                 note = ""
         sortie.append({"quoi": quoi, "quand": str(f.get("date") or "")[:10],

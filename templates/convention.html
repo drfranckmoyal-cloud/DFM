@@ -253,8 +253,11 @@
 {# « LE STAGIAIRE » ET NON « L'EMPLOYEUR » POUR UN CYCLE — 24/10/2026. Un
    praticien qui signe pour lui-même n'a pas d'employeur, et le modèle unique le
    nommait ainsi depuis toujours. On ne corrige que le cycle : changer le mot
-   partout réécrirait des conventions déjà signées. #}
-<p>En contrepartie de cette action de formation, {% if c.cycle %}le Stagiaire{% else %}l'employeur{% endif %}
+   partout réécrirait des conventions déjà signées.
+   QUAND UNE SOCIÉTÉ PAIE (payeur_societe, 25/12/2026), c'est elle qui s'engage :
+   « le Client » dans les clauses d'argent, « le Stagiaire » restant la personne
+   formée. Sans elle, pas un mot ne change. #}
+<p>En contrepartie de cette action de formation, {% if c.payeur_societe %}le Client{% elif c.cycle %}le Stagiaire{% else %}l'employeur{% endif %}
   s'acquittera des coûts suivants&nbsp;:</p>
 <table class="fin">
   {% if c.cycle %}
@@ -323,7 +326,7 @@
 <h2>Article 7 : Modalités de règlement</h2>
 {% if c.gracieux %}<p>Sans objet&nbsp;: la formation étant offerte au Stagiaire,
   aucun règlement n'est attendu.</p>
-{% elif c.cycle %}<p>Le Stagiaire s'engage à solder les frais de formation avant le début
+{% elif c.cycle %}<p>Le {{ 'Client' if c.payeur_societe else 'Stagiaire' }} s'engage à solder les frais de formation avant le début
   du dernier module. Un échéancier de paiement peut être mis en place, à sa convenance,
   directement avec l'organisme de formation. Le règlement s'effectue par carte bancaire, au
   moyen du lien de paiement sécurisé transmis par courriel, ou par virement sur le compte de
@@ -337,7 +340,7 @@
    l'alinéa unique du modèle unique, écrit pour une formation de deux jours, ne
    dit rien de ce cas. #}
 {% if c.cycle %}
-<p>En cas de dédit par le Stagiaire plus de vingt jours francs avant le début du premier
+<p>En cas de dédit par le {{ 'Client' if c.payeur_societe else 'Stagiaire' }} plus de vingt jours francs avant le début du premier
   module, les sommes déjà versées lui sont intégralement remboursées.</p>
 <p>En cas de dédit à moins de vingt jours francs avant le début du premier module, ou
   d'abandon en cours de cycle, restent acquises à l'organisme les sommes correspondant aux
@@ -347,7 +350,7 @@
   modules non suivis sur le cycle suivant, dans la limite des places disponibles.</p>
 <p>En cas d'annulation ou de report d'un module du fait de l'organisme de formation, de
   nouvelles dates sont proposées au Stagiaire&nbsp;; à défaut d'accord, les sommes versées
-  au titre de ce module lui sont remboursées.</p>
+  au titre de ce module {{ 'sont remboursées au Client' if c.payeur_societe else 'lui sont remboursées' }}.</p>
 {% else %}
 <p>En cas de dédit par le Client à moins de 20 jours francs avant le début de l'action
   mentionnée à l'article 1, ou d'abandon en cours de formation par un ou plusieurs
@@ -363,7 +366,7 @@
   <p>Fait en double exemplaire, à {{ c.ville }} le {{ c.date_du_jour }}.</p>
   <div class="sign-l">
     <div class="sign-c">
-      <div class="q">{% if c.cycle %}Le Stagiaire{% else %}Pour le Client{% endif %}</div>
+      <div class="q">{% if c.cycle and not c.payeur_societe %}Le Stagiaire{% else %}Pour le Client{% endif %}</div>
       <b>{{ c.client_representant }}</b>
       {{ c.client_fonction }}{% if c.client_fonction and c.client_denomination %} —{% endif %}
       {{ c.client_denomination }}

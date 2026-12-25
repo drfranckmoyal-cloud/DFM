@@ -19,6 +19,9 @@ const CHAMPS = {
   fonction: 80, demande: 200, connu_par: 120,
   dejeuner: 80, restrictions: 400, image: 200, pmr: 200,
 };
+// LA SOCIETE QUI PAIE — 25/12/2026. Lues a part : elles ne valent que si la
+// personne a repondu « au nom de ma societe », et sont vides sinon.
+const FACTURATION = { fact_nom: 160, fact_adresse: 240, fact_siret: 20, fact_signataire: 120 };
 const OBLIGATOIRES = ["nom", "prenom", "mail", "telephone", "ville", "fonction", "demande"];
 
 function propre(v, max) {
@@ -95,6 +98,64 @@ async function jugerCode(of, codeSession, saisi, mail) {
     libelle: r.type === "pourcentage" ? v + " %" : v + " €",
   };
 }
+
+// ------------------------------------------------------------------
+// LE SIRET. Les memes regles que DFM (facturation.py) : 14 chiffres, ou les 9
+// du SIREN, dont la cle de controle tombe juste. La Poste a sa propre cle.
+// ------------------------------------------------------------------
+function chiffres(v) {
+  return String(v == null ? "" : v).replace(/\D/g, "");
+}
+
+function numeroValide(v) {
+  const n = chiffres(v);
+  if (n.length !== 9 && n.length !== 14) return false;
+  let somme = 0;
+  for (let i = 0; i < n.length; i++) {
+    let c = Number(n[n.length - 1 - i]) * (i % 2 ? 2 : 1);
+    somme += c > 9 ? c - 9 : c;
+  }
+  if (somme % 10 === 0) return true;
+  return n.length === 14 && n.startsWith("356000000")
+    && [...n].reduce((t, c) => t + Number(c), 0) % 5 === 0;
+}
+
+// L'ANNUAIRE PUBLIC DES ENTREPRISES (service de l'Etat, sans cle). Seul le
+// numero part : ni le nom du visiteur, ni sa formation.
+async function chercherSociete(saisi) {
+  const n = chiffres(saisi);
+  if (!numeroValide(n)) {
+    return { ok: false, message: "Ce numéro n'est pas un SIRET valable : vérifiez les 14 chiffres." };
+  }
+  let d;
+  try {
+    const r = await fetch("https://recherche-entreprises.api.gouv.fr/search?per_page=1&q=" + n,
+      { signal: AbortSignal.timeout(6000) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    d = await r.json();
+  } catch (e) {
+    return { ok: false, message: "L'annuaire des entreprises ne répond pas. Remplissez le nom et l'adresse ci-dessous." };
+  }
+  const e = (d.results || []).find((x) => x.siren === n.slice(0, 9));
+  if (!e) {
+    return { ok: false, message: "Ce numéro ne figure pas dans l'annuaire. Remplissez le nom et l'adresse ci-dessous." };
+  }
+  const siege = e.siege || {};
+  const etab = n.length === 14
+    ? ((e.matching_etablissements || []).find((x) => x.siret === n) || (siege.siret === n ? siege : {}))
+    : siege;
+  let adresse = propre(etab.adresse, 240);
+  if (/NON-DIFFUSIBLE/i.test(adresse)) adresse = "";
+  return {
+    ok: true, siret: n, nom: propre(e.nom_raison_sociale || e.nom_complet, 160),
+    adresse: adresse.replace(/\s+(\d{5}\s)/, ", $1"),
+    fermee: etab.etat_administratif === "F" || e.etat_administratif === "C",
+  };
+}
+
+const sansTitre = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+  .replace(/\b(docteur|dr|monsieur|madame|mme|m)\b\.?/g, " ").match(/[a-z0-9]+/g) || [];
+const memePersonne = (a, b) => sansTitre(a).sort().join(" ") === sansTitre(b).sort().join(" ");
 
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") {
@@ -176,6 +237,11 @@ exports.handler = async (event) => {
   }
 
   // ------------------------------------------------------------------
+  // 2 bis. LE NOM ET L'ADRESSE D'UNE SOCIETE, d'apres son SIRET.
+  // ------------------------------------------------------------------
+  if (data.action === "siret") return reponse(200, await chercherSociete(data.siret));
+
+  // ------------------------------------------------------------------
   // 3. LA DEMANDE D'INSCRIPTION.
   // ------------------------------------------------------------------
   if (data.action === "inscrire") {
@@ -211,6 +277,27 @@ exports.handler = async (event) => {
     }
     ligne.mail = ligne.mail.toLowerCase();
     ligne.nom = ligne.nom.toUpperCase();
+
+    // AU NOM DE QUI FACTURER. Une facture de societe sans nom ni adresse serait
+    // a refaire : les deux sont exiges. Le SIRET reste facultatif, mais un
+    // numero faux est refuse plutot qu'imprime.
+    const societe = d.facturation === "societe";
+    for (const [c, max] of Object.entries(FACTURATION)) ligne[c] = societe ? propre(d[c], max) : "";
+    if (societe) {
+      if (!ligne.fact_nom || !ligne.fact_adresse) {
+        return reponse(200, { ok: false, message: "Il manque le nom ou l'adresse de la société à facturer." });
+      }
+      if (ligne.fact_siret && !numeroValide(ligne.fact_siret)) {
+        return reponse(200, { ok: false, message: "Ce SIRET n'est pas valable : corrigez-le, ou laissez-le vide." });
+      }
+      ligne.fact_siret = chiffres(ligne.fact_siret);
+      if (!ligne.fact_signataire) ligne.fact_signataire = ligne.prenom + " " + ligne.nom;
+      // UNE ASSISTANTE N'ENGAGE PAS LE CABINET QUI L'EMPLOIE.
+      if (/assistant/i.test(ligne.fonction)
+          && memePersonne(ligne.fact_signataire, ligne.prenom + " " + ligne.nom)) {
+        return reponse(200, { ok: false, message: "Indiquez le nom du praticien ou du responsable qui signera pour le cabinet." });
+      }
+    }
 
     // LE CODE EST REJUGE ICI, au moment ou il compte. La page l'a deja verifie,
     // mais elle tourne chez le visiteur : on ne lui fait pas confiance. Un code

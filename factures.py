@@ -149,11 +149,14 @@ def prochain_numero(organisme, drive=None, dossier=None, annee=None):
 
 def enregistrer(numero, organisme, client_id, client_nom, session_code,
                 formation, total, participants=1, unitaire=None, lien="",
-                type_facture="client", date_facture=None, personne=""):
+                type_facture="client", date_facture=None, personne="",
+                adresse="", siren=""):
     """Inscrit une facture au registre.
 
     `personne` : la personne formee, quand la facture est au nom d'un autre
-    payeur (sa SELARL, par exemple). Voir personne_de.
+    payeur (sa SELARL, par exemple). Voir personne_de. `adresse` et `siren` :
+    ceux de ce payeur, tels qu'imprimes — sans eux, une adresse corrigee apres
+    coup ne se verrait pas.
 
     Ecrase l'entree de meme numero DU MEME ORGANISME — une reemission corrige
     la precedente. Jamais celle d'un autre organisme : leurs series sont
@@ -184,6 +187,10 @@ def enregistrer(numero, organisme, client_id, client_nom, session_code,
                         type_facture, date_facture)
         if personne and personne != client_nom:
             d[cle]["personne"] = personne
+            if adresse:
+                d[cle]["client_adresse"] = adresse
+            if siren:
+                d[cle]["client_siren"] = siren
         return d[cle]
 
 

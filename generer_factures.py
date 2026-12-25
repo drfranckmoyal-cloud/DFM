@@ -122,21 +122,27 @@ for ligne in a_facturer:
         _m = 0.0
     _rem, _code = _cp.remise_de(ligne, S.get("tarif"), _m)
     _remise = {"code": _code, "montant": _rem} if _rem else None
+    # AU NOM DE SA SOCIETE, SI ELLE L'A DEMANDE — 25/12/2026. La question est
+    # posee au formulaire : la facture nait au bon nom, au lieu d'etre annulee
+    # et refaite. La personne formee reste nommee dans la designation.
+    import facturation as _fa
+    _pay = _fa.payeur(ligne)
+    _au_nom = _pay["nom"] if _pay else nom_prenom
+    _qui = ({"adresse_client": _pay["adresse"], "siren_client": _pay["siren"],
+             "participant": _fa.nom_du_participant(ligne)} if _pay else {"civilite": "Docteur "})
+    if _pay:
+        print(f"   Au nom de {_au_nom}.")
     if AVANT_REGLEMENT:
         # Pas de bloc « acquittee » : la facture porte l'IBAN, comme celle
         # d'un client. Afficher un paiement qui n'a pas eu lieu serait faux ;
         # afficher les deux inviterait a payer deux fois.
         pdf_bytes = _fac.fabriquer(
-            S, numero, nom_prenom, float(str(montant).replace(",", ".") or 0), 1,
-            civilite="Docteur ", remise=_remise,
-            mention_reglement="À régler avant le début du dernier module",
-            ligne_reglement="Par virement sur le compte ci-dessous. "
-                            "Le règlement peut être échelonné ; chaque versement "
-                            "donne lieu à un reçu.")
+            S, numero, _au_nom, float(str(montant).replace(",", ".") or 0), 1,
+            remise=_remise, **_qui, **_fac.A_REGLER_CYCLE)
     else:
         pdf_bytes = _fac.fabriquer(
-            S, numero, nom_prenom, float(str(montant).replace(",", ".") or 0), 1,
-            civilite="Docteur ", remise=_remise,
+            S, numero, _au_nom, float(str(montant).replace(",", ".") or 0), 1,
+            remise=_remise, **_qui,
             paiement={"le": ligne["paiement_recu_le"],
                       "mode": ligne["mode_paiement"] or "virement",
                       "reference": ligne["reference_paiement"] or "-"})
@@ -153,9 +159,11 @@ for ligne in a_facturer:
         _montant = float(str(montant).replace(",", ".").replace(" ", "").replace("€", ""))
     except ValueError:
         _montant = 0.0
-    _reg.enregistrer(numero, ORG, "", nom_prenom, CODE, titre_propre, _montant,
+    _reg.enregistrer(numero, ORG, "", _au_nom, CODE, titre_propre, _montant,
                      participants=1, unitaire=_montant, lien=lien,
-                     type_facture="individuel")
+                     type_facture="individuel", personne=nom_prenom,
+                     adresse=_pay["adresse"] if _pay else "",
+                     siren=_pay["siren"] if _pay else "")
     print("   PDF genere, inscrit au suivi et au registre.")
     prochain += 1
     compte += 1

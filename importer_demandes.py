@@ -26,6 +26,7 @@ from datetime import datetime
 import inscription as I
 import codes_promo as _promo
 import contacts as _contacts
+import facturation as _fact
 import invitations as _inv
 import journal
 import sessions as _s
@@ -150,6 +151,50 @@ def _signaler_renvoi(code, S, existante, d, qui, annulee):
     return trace
 
 
+def _payeur_saisi(d):
+    """La societe donnee au formulaire, propre — ou None si la facture est a son nom.
+
+    CE QUI NE VA PAS N'ARRETE PAS L'INSCRIPTION : le formulaire a deja controle.
+    Un numero illisible est laisse de cote, le nom et l'adresse sont gardes.
+    """
+    if not (d.get("fact_nom") or "").strip():
+        return None
+    siret = d.get("fact_siret") or ""
+    v, _souci = _fact.verifier(d.get("fact_nom"), d.get("fact_adresse") or "—",
+                               siret if _fact.numero_valide(siret) else "", d.get("fact_signataire"))
+    if v and v["fact_adresse"] == "—":
+        v["fact_adresse"] = ""
+    return v
+
+
+def _payeur_au_renvoi(code, S, existante, d, qui):
+    """Une personne DEJA INSCRITE renvoie le formulaire en donnant sa societe.
+
+    La ligne est completee si elle ne porte encore aucun payeur. Une facture deja
+    emise, elle, ne se corrige pas toute seule — un numero ne se rend pas : on
+    previent, et le bouton de sa fiche fait la rectificative.
+    """
+    v = _payeur_saisi(d)
+    if not v or (existante.get("fact_nom") or "").strip() or existante.get("invite_le"):
+        return
+    _fact.poser(existante, v, code, "donné en renvoyant le formulaire")
+    print("   . %-28s facturation au nom de %s" % (qui, v["fact_nom"]))
+    if not (existante.get("facture_le") or "").strip():
+        return
+    try:
+        import alerte
+        alerte.prevenir(
+            "facturation-%s-%s" % (code, (d.get("mail") or "").strip().lower()),
+            "DFM : %s demande sa facture au nom de %s" % (qui, v["fact_nom"]),
+            ["<b>%s</b>, déjà inscrit(e) sur <b>%s</b>, a renvoyé le formulaire en demandant une facture "
+             "au nom de <b>%s</b>." % (qui, S.get("titre_complet") or code, v["fact_nom"]),
+             "Sa facture est déjà émise : DFM ne la refait pas de lui-même."],
+            organisme=_s.organisme_de(code) or "mon-organisme", heures=24 * 30,
+            quoi_faire="Pour la refaire, ouvrez sa fiche dans DFM, rubrique « Facturation ».")
+    except Exception:
+        pass
+
+
 def _capacite(code):
     """(occupees, maxi, complete) — la meme regle que l'import Google."""
     try:
@@ -245,6 +290,11 @@ def traiter(code, demandes):
             # UN CODE PROMO SAISI AU RENVOI ne s'applique pas tout seul : la
             # convention de cette personne est peut-etre deja partie a l'ancien
             # prix. On le signale plutot que de le perdre sans un mot.
+            try:
+                _payeur_au_renvoi(code, S, existante, d, qui)
+            except Exception as e:
+                print("   ! %-28s facturation non reportee (%s)" % (qui, str(e)[:60]))
+                continue
             saisi = _promo.normaliser(d.get("code_promo"))
             if (saisi and saisi != _promo.normaliser(existante.get("code_promo"))
                     and not existante.get("invite_le")):
@@ -257,6 +307,8 @@ def traiter(code, demandes):
                 pass
             continue
         ligne = {c: (d.get(c) or "") for c in CHAMPS}
+        # LA SOCIETE QUI PAIE, si elle en a donne une au formulaire — 25/12/2026.
+        ligne.update(_payeur_saisi(d) or {})
         ligne["horodateur"] = _horodateur(d.get("horodateur"))
         ligne["date_formation"] = S.get("date_texte") or ""
         ligne["montant_du"] = str(S.get("tarif") or "")
@@ -321,6 +373,8 @@ def traiter(code, demandes):
             marque = "DEMANDE — a valider a la main"
         else:
             marque = "à recontacter" if rappel else ("file d'attente" if en_attente else "inscrit")
+        if _fact.payeur(ligne):
+            marque += " — facture au nom de " + ligne["fact_nom"]
         print("   . %-28s %s" % (qui, marque))
 
     if not a_creer:

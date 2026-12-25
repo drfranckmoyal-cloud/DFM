@@ -62,6 +62,14 @@
   .etat.du { background:#fdf6ec; }
   .etat.du .t { color:#8a5606; }
 
+  {% if f.participant or f.adresse_client %}
+  /* DEUX LIGNES DE PLUS quand une societe paie : on resserre, sans quoi le pied
+     partait seul sur une deuxieme page. */
+  .haut { margin-bottom:20px; }  .client { margin-bottom:18px; }
+  .desi td { padding:8px 0; }    .tot { margin-top:12px; }  .tot td { padding:4px 0; }
+  .etat { margin-top:18px; }     .etat ~ .mentions { margin-top:16px; }
+  {% endif %}
+
   .mentions { margin-top:26px; padding-top:11px; border-top:1px solid var(--trait);
               font-size:8pt; color:var(--gris); line-height:1.6; }
 </style>
@@ -85,6 +93,7 @@
 <h2>Reçu de</h2>
 <div class="client">
   <div class="n">{{ f.civilite }}{{ f.destinataire }}</div>
+  {% if f.adresse_client %}<div>{{ f.adresse_client }}</div>{% endif %}
 </div>
 
 <h2>Versement</h2>
@@ -93,6 +102,7 @@
   <tbody>
     <tr><td class="l">Intitulé</td>
       <td class="v"><b>{{ f.titre_formation }}</b></td></tr>
+    {% if f.participant %}<tr><td class="l">Participant</td><td class="v">{{ f.participant }}</td></tr>{% endif %}
     <tr><td class="l">Dates</td><td class="v">{{ f.date_formation }}</td></tr>
     <tr><td class="l">Reçu le</td><td class="v"><b>{{ f.paiement.le }}</b></td></tr>
     <tr><td class="l">Mode de règlement</td><td class="v">{{ f.paiement.mode }}</td></tr>
