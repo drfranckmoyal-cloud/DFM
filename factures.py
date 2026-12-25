@@ -149,8 +149,11 @@ def prochain_numero(organisme, drive=None, dossier=None, annee=None):
 
 def enregistrer(numero, organisme, client_id, client_nom, session_code,
                 formation, total, participants=1, unitaire=None, lien="",
-                type_facture="client", date_facture=None):
+                type_facture="client", date_facture=None, personne=""):
     """Inscrit une facture au registre.
+
+    `personne` : la personne formee, quand la facture est au nom d'un autre
+    payeur (sa SELARL, par exemple). Voir personne_de.
 
     Ecrase l'entree de meme numero DU MEME ORGANISME — une reemission corrige
     la precedente. Jamais celle d'un autre organisme : leurs series sont
@@ -179,7 +182,20 @@ def enregistrer(numero, organisme, client_id, client_nom, session_code,
         d[cle] = _fiche(numero, organisme, client_id, client_nom, session_code,
                         formation, total, participants, unitaire, lien,
                         type_facture, date_facture)
+        if personne and personne != client_nom:
+            d[cle]["personne"] = personne
         return d[cle]
+
+
+def personne_de(entree):
+    """La personne formee derriere une facture — 25/12/2026.
+
+    « client » dit QUI PAIE. C'est presque toujours la personne elle-meme, et
+    les ecrans la retrouvaient par ce nom ; une facture au nom de sa SELARL
+    disparaissait donc de son dossier, du bilan et du rapprochement.
+    """
+    e = entree or {}
+    return str(e.get("personne") or e.get("client") or e.get("client_nom") or "")
 
 
 def _fiche(numero, organisme, client_id, client_nom, session_code, formation,
@@ -319,7 +335,8 @@ def enregistrer_avoir(numero, organisme, facture, montant, lien="", motif="", ho
     enregistrer(numero, organisme, origine.get("client_id") or "", origine.get("client") or "",
                 origine.get("session") or "", origine.get("formation") or "", m,
                 participants=origine.get("participants") or 1, unitaire=m, lien=lien,
-                type_facture=origine.get("type") or "individuel")
+                type_facture=origine.get("type") or "individuel",
+                personne=origine.get("personne") or "")
     with fichiers.modifier(_FICHIER, {}) as d:
         for e in d.values():
             if not isinstance(e, dict) or (e.get("organisme") or "") != (organisme or ""):

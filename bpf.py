@@ -588,7 +588,7 @@ def chiffres(organisme, exercice, aujourdhui=None):
             if _apres(e.get("session"), fin, cache_debut):
                 if e.get("nature") == "avoir":
                     continue
-                recu = _encaisse_dans(e.get("session"), e.get("client"), debut, fin, cache_lignes)
+                recu = _encaisse_dans(e.get("session"), _F.personne_de(e), debut, fin, cache_lignes)
                 avance["facture"] += tot
                 avance["encaisse"] += recu
                 avance["sessions"].add(e.get("session") or "")

@@ -33,6 +33,12 @@ def _montant(x):
     return ("%.0f" % x) if x == int(x) else ("%.2f" % x).replace(".", ",")
 
 
+def _siren(x):
+    """« 491500781 » -> « 491 500 781 » ; un numero incomplet ne s'imprime pas."""
+    c = "".join(k for k in str(x or "") if k.isdigit())
+    return "%s %s %s" % (c[:3], c[3:6], c[6:]) if len(c) == 9 else ""
+
+
 def _jours(S):
     try:
         import jours as _J
@@ -47,7 +53,7 @@ def _jours(S):
 
 def pour(S, numero, destinataire, unitaire, quantite, civilite="",
          mention_reglement="", ligne_reglement="", paiement=None, remise=None,
-         rectifie=None, avoir=None):
+         rectifie=None, avoir=None, adresse_client="", siren_client="", participant=""):
     """Le dossier d'une facture, prêt pour le gabarit.
 
     `destinataire` est le praticien ou la raison sociale : la facture ne
@@ -74,6 +80,12 @@ def pour(S, numero, destinataire, unitaire, quantite, civilite="",
         "date_facture": datetime.now().strftime("%d/%m/%Y"),
         "civilite": civilite,
         "destinataire": destinataire,
+        # UN PAYEUR QUI N'EST PAS LA PERSONNE FORMEE — 25/12/2026 : sa SELARL,
+        # avec son adresse et son SIREN, et le nom du participant dans la
+        # designation. Vides sur une facture ordinaire, qui ne change pas.
+        "adresse_client": (adresse_client or "").strip(),
+        "siren_client": _siren(siren_client),
+        "participant": (participant or "").strip(),
         "titre_formation": S.get("titre_complet") or S.get("nom_formation") or "",
         "quantite": quantite,
         "date_formation": j.get("texte") or S.get("date_texte") or "",

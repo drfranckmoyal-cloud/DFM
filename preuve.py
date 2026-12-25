@@ -270,7 +270,7 @@ def _factures_de(code_session, ligne):
         return []
     sortie = []
     for f in registre:
-        client = " ".join(str(f.get("client") or f.get("client_nom") or "").split()).lower()
+        client = " ".join(_reg.personne_de(f).split()).lower()
         if client != nom:
             continue
         numero = f.get("numero") or ""
@@ -289,6 +289,8 @@ def _factures_de(code_session, ligne):
                 note = "annulée par l'avoir %s" % f["avoir"]
             elif f.get("remplace"):
                 note = "remplace la facture %s" % f["remplace"]
+                if f.get("personne"):
+                    note += " — au nom de %s" % (f.get("client") or "")
             else:
                 note = ""
         sortie.append({"quoi": quoi, "quand": str(f.get("date") or "")[:10],

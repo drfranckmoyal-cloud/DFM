@@ -3206,9 +3206,9 @@ def _poser_recu(S, code, ligne, liste, rang, verse, du, solde):
         # facture. Un avoir porte le meme nom que la facture qu'il annule : il
         # n'est pas la creance que le versement vient solder.
         for f in _reg.de_la_session(code) or []:
-            if f.get("nature") == "avoir" or f.get("avoir"):
+            if f.get("nature") == "avoir" or f.get("avoir") or f.get("remplacee_par"):
                 continue
-            if (f.get("client") or f.get("client_nom") or "").strip().lower() == nom_prenom.lower():
+            if _reg.personne_de(f).strip().lower() == nom_prenom.lower():
                 numero_facture = f.get("numero") or ""
                 break
     except Exception:

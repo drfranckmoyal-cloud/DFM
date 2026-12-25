@@ -1377,7 +1377,9 @@ def tests_recu_facture_avant_paiement():
     verifier("le registre range le nom sous « client »",
              fiche.get("client") == "Lea ESSAI" and "client_nom" not in fiche, fiche)
     poser = src[src.index("def _poser_recu("):src.index("def etat_reglement(")]
-    verifier("le recu le cherche sous « client »", 'f.get("client")' in poser)
+    verifier("le recu le cherche sous « client »",
+             _fa.personne_de(fiche) == "Lea ESSAI" and "_reg.personne_de(f)" in poser)
+    verifier("et jamais sur une facture remplacee", 'f.get("remplacee_par")' in poser)
     verifier("et ne prend pas un avoir pour la facture", '== "avoir"' in poser)
 
 
@@ -4778,6 +4780,80 @@ def tests_onglet_invitations():
                  "ongletSession(this,'invitations')" in texte and '{% include "_invitations.html" %}' in texte)
 
 
+def tests_facture_autre_payeur():
+    """UNE FACTURE REFAITE AU NOM D'UN AUTRE PAYEUR — 25/12/2026. Un inscrit
+    qui a deja sa facture la demande au nom de sa SELARL."""
+    print("\n  LA FACTURE AU NOM D'UN AUTRE PAYEUR")
+    _isoler()
+    import bpf, documents, facture, journal, preuve, suivi
+    import factures as F
+    import refaire_facture as R
+    import sessions as _s
+    code, org = "essai-payeur", "mon-organisme"
+    fiche = dict(FICHE, code=code)
+    ligne = {"nom": "DURAND", "prenom": "Paul", "mail": "paul@essai.test", "_numero": 4,
+             "paiement_recu_le": "18/12/2026", "mode_paiement": "Virement", "reference_paiement": "REF-1",
+             "montant_recu": "4750", "versements": "18/12/2026 | 4750 | Virement | REF-1"}
+    ecrits, notes, ranges, rendus = [], [], [], []
+    garde = (F._FICHIER, _s.session, _s.organisme_de, suivi.lire_lignes_de, suivi.ecrire_plusieurs,
+             journal.ecrire, documents.ranger, facture.fabriquer)
+    F._FICHIER = os.path.join(tempfile.mkdtemp(prefix="dfm-payeur-"), "factures.json")
+    try:
+        _s.session = lambda c=None: dict(fiche)
+        _s.organisme_de = lambda c=None: org
+        suivi.lire_lignes_de = lambda c: [dict(ligne)]
+        suivi.ecrire_plusieurs = lambda n, v, c=None: ecrits.append((n, v))
+        journal.ecrire = lambda *a, **k: notes.append(a)
+        documents.ranger = lambda c, cat, nom, o, pousser=True: (ranges.append(nom), ("documents/x/" + nom, "", ""))[1]
+        facture.fabriquer = lambda *a, **k: (rendus.append(facture.pour(*a, **k)), b"%PDF")[1]
+        F.enregistrer("F2026-045", org, "", "Paul DURAND", code, "Cycle", 4750.0, unitaire=4750.0,
+                      type_facture="individuel", date_facture="02/11/2026")
+        p = R.preparer(code, " PAUL@essai.test ", "SELARL du Dr DURAND", "4 place X, 75017 Paris", "491 500 781")
+        R.fabriquer(p)
+        verifier("preparer et montrer n'ecrivent rien", not ecrits and not notes and not ranges and len(F.tout()) == 1)
+        d = rendus[-1]
+        verifier("le payeur, son adresse et son SIREN y sont",
+                 (d["destinataire"], d["adresse_client"], d["siren_client"]) ==
+                 ("SELARL du Dr DURAND", "4 place X, 75017 Paris", "491 500 781"), d)
+        verifier("une societe n'est pas « Docteur »", d["civilite"] == "")
+        verifier("la personne formee reste nommee", d["participant"] == "Docteur Paul DURAND")
+        verifier("deja payee, elle sort acquittee", (d["paiement"] or {}).get("le") == "18/12/2026")
+        verifier("elle dit laquelle elle remplace", d["rectifie"] == {"numero": "F2026-045", "date": "02/11/2026"})
+        import app as A
+        with A.app.app_context():
+            page = facture.html(d)
+            verifier("tout cela s'imprime", all(x in page for x in ("4 place X, 75017 Paris", "491 500 781",
+                                                "Docteur Paul DURAND", "annule et remplace")))
+            simple = facture.html(facture.pour(fiche, "F1", "Paul DURAND", 975.0, 1, civilite="Docteur "))
+        verifier("une facture ordinaire ne change pas", "SIREN&nbsp;" not in simple and "Participant" not in simple)
+        R.emettre(p)
+        reg = F.tout()
+        n = reg[p["numero"]]
+        verifier("la nouvelle est au nom du payeur, et garde la personne",
+                 (n["client"], n["personne"], n["total"]) == ("SELARL du Dr DURAND", "Paul DURAND", 4750.0), n)
+        verifier("l'ancienne est remplacee, pas effacee", reg["F2026-045"].get("remplacee_par") == p["numero"])
+        verifier("la ligne pointe sur la nouvelle, sans toucher a l'envoi",
+                 "lien_facture" in ecrits[0][1] and "facture_envoyee_le" not in ecrits[0][1], ecrits)
+        verifier("le journal le dit", notes and p["numero"] in notes[0][2] and "F2026-045" in notes[0][2], notes)
+        pieces = preuve._factures_de(code, ligne)
+        verifier("le dossier de preuves montre les deux", len(pieces) == 2
+                 and any("SELARL" in x["note"] for x in pieces), pieces)
+        from datetime import date as _d
+        verifier("le bilan retrouve son versement",
+                 bpf._encaisse_dans(code, F.personne_de(n), _d(2026, 1, 1), _d(2026, 12, 31), {}) == 4750.0)
+        verifier("la facture en vigueur est la nouvelle", R.en_vigueur(code, org, "Paul Durand")["numero"] == p["numero"])
+        for quoi, args in (("deja a ce nom", (code, "paul@essai.test", "selarl du dr durand")),
+                           ("adresse inconnue", (code, "autre@essai.test", "SELARL X")),
+                           ("sans nom", (code, "paul@essai.test", "  "))):
+            try:
+                R.preparer(*args); verifier("refus : " + quoi, False)
+            except ValueError:
+                verifier("refus : " + quoi, True)
+    finally:
+        (F._FICHIER, _s.session, _s.organisme_de, suivi.lire_lignes_de, suivi.ecrire_plusieurs,
+         journal.ecrire, documents.ranger, facture.fabriquer) = garde
+
+
 def main():
     print()
     print("  LES TESTS DE DFM")
@@ -4793,7 +4869,7 @@ def main():
                   tests_relances_en_modeles, tests_versements,
                   tests_ordre_de_la_chaine, tests_mur_smtp,
                   tests_lien_produit, tests_questionnaires_sans_action,
-                  tests_guet_questionnaires, tests_alerte_a_compteur, tests_echecs_alternes, tests_codes_promo, tests_certificats, tests_objectifs_attestation, tests_mail_du_certificat, tests_certificats_a_imprimer, tests_accuse_selon_situation, tests_fiche_session_deux_presentations, tests_onglet_invitations, tests_chrome_sans_restes, tests_date_limite_a_l_ecran, tests_rappel_reglement_cycle, tests_bilan_pedagogique, tests_reglements_sans_demandes, tests_mentions_et_presences, tests_sauvegarde_externe, tests_pre_dfm, tests_comptabilite, tests_ajout_apres_coup, tests_envois_retenus_et_rectificatives, tests_ventes_et_avoirs,
+                  tests_guet_questionnaires, tests_alerte_a_compteur, tests_echecs_alternes, tests_codes_promo, tests_certificats, tests_objectifs_attestation, tests_mail_du_certificat, tests_certificats_a_imprimer, tests_accuse_selon_situation, tests_fiche_session_deux_presentations, tests_onglet_invitations, tests_chrome_sans_restes, tests_date_limite_a_l_ecran, tests_rappel_reglement_cycle, tests_bilan_pedagogique, tests_reglements_sans_demandes, tests_mentions_et_presences, tests_sauvegarde_externe, tests_pre_dfm, tests_comptabilite, tests_ajout_apres_coup, tests_envois_retenus_et_rectificatives, tests_facture_autre_payeur, tests_ventes_et_avoirs,
                   tests_archive_et_verrous, tests_attestations_par_vagues,
                   tests_inscrite_a_la_main, tests_miroir_debloque, tests_miroir_elargit, tests_recu_facture_avant_paiement, tests_recus_envoyes, tests_dossier_preuves_pieces,
                   tests_renvoi_apres_annulation, tests_mails_non_delivres,

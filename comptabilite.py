@@ -353,6 +353,8 @@ def ventes(organisme, du=None, au=None):
         avoir = e.get("nature") == "avoir"
         type_piece = "Avoir" if avoir else ("Facture rectificative" if e.get("remplace") else "Facture")
         remarque = []
+        if e.get("personne"):
+            remarque.append("formation de %s" % e["personne"])
         if e.get("remplace"):
             remarque.append("annule et remplace %s" % e["remplace"])
         if e.get("remplacee_par"):
@@ -366,7 +368,7 @@ def ventes(organisme, du=None, au=None):
         if not avoir:
             remarque += _note(c.get("note"))
         if not avoir and not e.get("remplacee_par") and code in libelles:
-            r = _reglement_dfm(code, e.get("client"), cache)
+            r = _reglement_dfm(code, e.get("personne") or e.get("client"), cache)
             if r and r["le"] and not r["annule"]:
                 regle.update(le=r["le"], mode=r["mode"], reference=r["reference"])
                 if regle["encaisse"] is None:
@@ -377,7 +379,7 @@ def ventes(organisme, du=None, au=None):
             if b:
                 regle.update(le=b[0], mode=b[1], reference=b[2])
         if not avoir and not e.get("remplacee_par") and code in pre and not regle["le"]:
-            tj = _jetons(e.get("client"))
+            tj = _jetons(e.get("personne") or e.get("client"))
             p = next((p for p in pre_pers if p["session"] == code and len(tj & _jetons(p["nom"])) >= min(2, len(tj))), None)
             pay = (p or {}).get("paiements") or []
             if pay:
