@@ -319,9 +319,6 @@
               <label for="fact_signataire">Qui signera la convention pour elle&nbsp;? <span class="oblig">*</span></label>
               <input type="text" id="fact_signataire" autocomplete="off" maxlength="120" placeholder="Prénom et nom">
               <p class="aide" id="signataire_aide"></p>
-              <div class="msg msg-info" id="fifpl"><b>Vous comptez demander un remboursement au FIF PL&nbsp;?</b>
-                Son attestation certifie que c'est le stagiaire qui a réglé la formation. Renseignez-vous auprès de
-                lui avant de choisir votre société.</div>
             </div>
           </div>
 
@@ -719,7 +716,6 @@
     el("signataire_aide").textContent = assistante()
       ? "Le praticien ou le responsable du cabinet qui vous emploie."
       : "Vous-même si vous représentez la société, sinon son responsable.";
-    el("fifpl").style.display = assistante() ? "none" : "";
   }
   function preparerFacturation(){
     poserChoix("facturation", CHOIX.facturation);

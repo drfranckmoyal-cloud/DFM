@@ -1,6 +1,6 @@
 # Mettre en service « Facture au nom de ma société »
 
-Préparé le 25 décembre 2026 sur la branche `facture-societe`. **Rien n'est en service.**
+Préparé le 25 décembre 2026 sur la branche `facture-societe`. Mise en ligne demandée par Franck le même jour.
 
 ## Ce que ça change
 
@@ -12,12 +12,16 @@ Préparé le 25 décembre 2026 sur la branche `facture-societe`. **Rien n'est en
   (nouveau numéro, l'ancienne est annulée et reste au registre). Aucun mail ne part de ce bouton.
 - La convention garde le nom qu'elle portait à l'envoi : on signe ce qu'on a lu.
 
-## À décider avant
+## Ce que Franck a décidé
 
-1. La clause « Client » de la convention (`convention.py`, `_individuelle`, et `templates/convention.html`).
-2. L'article cité en tête de convention, L. 6353-3 à L. 6353-7 : il vise la personne qui se forme à ses frais.
-   Pour une société, ce serait L. 6353-1 et L. 6353-2. Le texte n'a pas été touché.
-3. La phrase d'avertissement sur le FIF PL dans le formulaire.
+1. La clause « Client » de la convention est mise en ligne telle quelle (`convention.py`, `_individuelle`, et
+   `templates/convention.html`).
+2. Pas d'avertissement FIF PL dans le formulaire.
+
+## Resté en l'état
+
+- L'article cité en tête de convention, L. 6353-3 à L. 6353-7 : il vise la personne qui se forme à ses frais.
+  Pour une société, ce serait L. 6353-1 et L. 6353-2. Le texte n'a pas été touché.
 
 ## L'ordre, à respecter
 
