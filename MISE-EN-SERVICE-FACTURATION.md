@@ -1,6 +1,6 @@
 # Mettre en service « Facture au nom de ma société »
 
-Préparé le 25 décembre 2026 sur la branche `facture-societe`. Mise en ligne demandée par Franck le même jour.
+**En service depuis le 25 décembre 2026** (Supabase, DFM, site), à la demande de Franck.
 
 ## Ce que ça change
 
